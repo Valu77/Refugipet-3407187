@@ -1,6 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import { apiFetch, obtenerUsuarioLocal } from "../services/api";
+import {
+  CONTACTO_INSTITUCIONAL,
+  formatearErrorConexionContacto,
+  validarMensajeContacto,
+} from "../constants/contactoInfo";
 import "../contacto.css";
 
 function Contacto() {
@@ -11,33 +17,59 @@ function Contacto() {
     mensaje: "",
   });
 
-  const [mensajeEnviado, setMensajeEnviado] = useState(false);
+  const [erroresCampo, setErroresCampo] = useState({});
+  const [mensajeEnviado, setMensajeEnviado] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [errorContacto, setErrorContacto] = useState("");
+  const enviandoRef = useRef(false);
+
+  useEffect(() => {
+    const usuario = obtenerUsuarioLocal();
+    if (usuario) {
+      setFormulario((prev) => ({
+        ...prev,
+        nombre: prev.nombre || usuario.nombre || "",
+        correo: prev.correo || usuario.correo || "",
+      }));
+    }
+  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormulario({
-      ...formulario,
+    setFormulario((prev) => ({
+      ...prev,
       [name]: value,
-    });
-    setMensajeEnviado(false);
+    }));
+    if (erroresCampo[name]) {
+      setErroresCampo((prev) => {
+        const copia = { ...prev };
+        delete copia[name];
+        return copia;
+      });
+    }
+    setMensajeEnviado(null);
     setErrorContacto("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setEnviando(true);
-    setErrorContacto("");
-    setMensajeEnviado(false);
+    if (enviandoRef.current) return;
 
-    const asuntoLimpio = formulario.asunto.trim();
-    const mensajeFinal = asuntoLimpio
-      ? `[Asunto: ${asuntoLimpio}] ${formulario.mensaje.trim()}`
-      : formulario.mensaje.trim();
+    const errores = validarMensajeContacto(formulario);
+    if (Object.keys(errores).length > 0) {
+      setErroresCampo(errores);
+      setErrorContacto("Por favor corrige los campos señalados antes de enviar.");
+      return;
+    }
+
+    enviandoRef.current = true;
+    setEnviando(true);
+    setErroresCampo({});
+    setErrorContacto("");
+    setMensajeEnviado(null);
 
     try {
-      const respuesta = await fetch("http://127.0.0.1:8000/api/contactos/", {
+      const creado = await apiFetch("/contactos/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -45,30 +77,26 @@ function Contacto() {
         body: JSON.stringify({
           nombre: formulario.nombre.trim(),
           correo: formulario.correo.trim().toLowerCase(),
-          mensaje: mensajeFinal,
+          asunto: formulario.asunto.trim(),
+          mensaje: formulario.mensaje.trim(),
         }),
       });
 
-      const datos = await respuesta.json().catch(() => ({}));
-      if (!respuesta.ok) {
-        const msg = Array.isArray(datos.detail)
-          ? datos.detail.map((d) => d.msg || d).join(", ")
-          : datos.detail || "No se pudo enviar tu mensaje.";
-        setErrorContacto(msg);
-        return;
-      }
-
-      setMensajeEnviado(true);
-      setFormulario({
-        nombre: "",
-        correo: "",
+      setMensajeEnviado({
+        id: creado?.id,
+        asunto: creado?.asunto || formulario.asunto.trim(),
+        correo: creado?.correo || formulario.correo.trim().toLowerCase(),
+      });
+      setFormulario((prev) => ({
+        ...prev,
         asunto: "",
         mensaje: "",
-      });
-    } catch {
-      setErrorContacto("No se pudo conectar con el servidor.");
+      }));
+    } catch (err) {
+      setErrorContacto(formatearErrorConexionContacto(err));
     } finally {
       setEnviando(false);
+      enviandoRef.current = false;
     }
   };
 
@@ -80,9 +108,11 @@ function Contacto() {
         <section className="contacto-hero-banner">
           <div className="container">
             <span className="contacto-badge">📩 CONTÁCTANOS</span>
-            <h1>Estamos para <span>ayudarte</span></h1>
+            <h1>
+              Estamos para <span>ayudarte</span>
+            </h1>
             <p>
-              ¿Tienes preguntas sobre alguna mascota, deseas colaborar con nuestro refugio o conocer más del proceso de adopción? Déjanos tu mensaje.
+              ¿Tienes preguntas sobre perros o gatos en adopción, deseas colaborar con nuestros refugios o conocer más del proceso? Escríbenos.
             </p>
           </div>
         </section>
@@ -92,7 +122,7 @@ function Contacto() {
           <div className="contacto-info-card">
             <h2>Información de contacto</h2>
             <p className="contacto-info-desc">
-              Ponte en contacto directo con nuestro equipo de atención al usuario y adopciones.
+              Comunícate directamente con el equipo de RefugiPet en {CONTACTO_INSTITUCIONAL.ubicacion}.
             </p>
 
             <div className="contacto-details-list">
@@ -100,7 +130,15 @@ function Contacto() {
                 <span className="detail-icon">📍</span>
                 <div>
                   <strong>Ubicación</strong>
-                  <p>Calle Principal #123, Ciudad</p>
+                  <p>{CONTACTO_INSTITUCIONAL.ubicacion}</p>
+                </div>
+              </div>
+
+              <div className="detail-item">
+                <span className="detail-icon">🏠</span>
+                <div>
+                  <strong>Dirección de referencia</strong>
+                  <p>{CONTACTO_INSTITUCIONAL.direccion}</p>
                 </div>
               </div>
 
@@ -108,7 +146,14 @@ function Contacto() {
                 <span className="detail-icon">✉️</span>
                 <div>
                   <strong>Correo electrónico</strong>
-                  <p>contacto@refugipet.org</p>
+                  <p>
+                    <a
+                      href={CONTACTO_INSTITUCIONAL.mailtoHref}
+                      className="contacto-link"
+                    >
+                      {CONTACTO_INSTITUCIONAL.correo}
+                    </a>
+                  </p>
                 </div>
               </div>
 
@@ -116,7 +161,22 @@ function Contacto() {
                 <span className="detail-icon">📞</span>
                 <div>
                   <strong>Teléfono / WhatsApp</strong>
-                  <p>+57 (300) 123-4567</p>
+                  <p>
+                    <a
+                      href={CONTACTO_INSTITUCIONAL.telHref}
+                      className="contacto-link"
+                    >
+                      {CONTACTO_INSTITUCIONAL.telefono}
+                    </a>
+                  </p>
+                  <a
+                    href={CONTACTO_INSTITUCIONAL.whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-whatsapp-contacto"
+                  >
+                    💬 Chatear por WhatsApp
+                  </a>
                 </div>
               </div>
 
@@ -124,7 +184,7 @@ function Contacto() {
                 <span className="detail-icon">🕒</span>
                 <div>
                   <strong>Horario de atención</strong>
-                  <p>Lunes a Sábado: 8:00 AM - 6:00 PM</p>
+                  <p>{CONTACTO_INSTITUCIONAL.horario}</p>
                 </div>
               </div>
             </div>
@@ -134,10 +194,10 @@ function Contacto() {
           <div className="contacto-form-card">
             <h2>Envíanos un mensaje</h2>
             <p className="form-subtitle">
-              Los campos con <span className="required-star">*</span> son obligatorios.
+              Los campos con <span className="required-star">*</span> son obligatorios. Tu mensaje quedará registrado para nuestro equipo administrativo.
             </p>
 
-            <form onSubmit={handleSubmit} className="contacto-form-modern">
+            <form onSubmit={handleSubmit} className="contacto-form-modern" noValidate>
               <div className="form-row-2">
                 <div className="form-group">
                   <label htmlFor="nombre">
@@ -150,8 +210,14 @@ function Contacto() {
                     placeholder="Escribe tu nombre completo"
                     value={formulario.nombre}
                     onChange={handleChange}
+                    maxLength={100}
+                    className={erroresCampo.nombre ? "input-error" : ""}
+                    disabled={enviando}
                     required
                   />
+                  {erroresCampo.nombre && (
+                    <span className="field-error-text">{erroresCampo.nombre}</span>
+                  )}
                 </div>
 
                 <div className="form-group">
@@ -165,8 +231,14 @@ function Contacto() {
                     placeholder="ejemplo@correo.com"
                     value={formulario.correo}
                     onChange={handleChange}
+                    maxLength={150}
+                    className={erroresCampo.correo ? "input-error" : ""}
+                    disabled={enviando}
                     required
                   />
+                  {erroresCampo.correo && (
+                    <span className="field-error-text">{erroresCampo.correo}</span>
+                  )}
                 </div>
               </div>
 
@@ -178,41 +250,69 @@ function Contacto() {
                   type="text"
                   id="asunto"
                   name="asunto"
-                  placeholder="¿En qué podemos ayudarte?"
+                  placeholder="Ej: Consulta sobre adopción, voluntariado o refugios"
                   value={formulario.asunto}
                   onChange={handleChange}
+                  maxLength={200}
+                  className={erroresCampo.asunto ? "input-error" : ""}
+                  disabled={enviando}
                   required
                 />
+                {erroresCampo.asunto && (
+                  <span className="field-error-text">{erroresCampo.asunto}</span>
+                )}
               </div>
 
               <div className="form-group">
-                <label htmlFor="mensaje">
-                  Mensaje <span className="required-star">*</span>
-                </label>
+                <div className="label-with-counter">
+                  <label htmlFor="mensaje">
+                    Mensaje <span className="required-star">*</span>
+                  </label>
+                  <span className="char-counter">
+                    {formulario.mensaje.length}/3000
+                  </span>
+                </div>
                 <textarea
                   id="mensaje"
                   name="mensaje"
-                  placeholder="Escribe tu mensaje o consulta detallada..."
+                  placeholder="Escribe tu mensaje o consulta detallada (mínimo 10 caracteres)..."
                   rows="5"
                   value={formulario.mensaje}
                   onChange={handleChange}
+                  maxLength={3000}
+                  className={erroresCampo.mensaje ? "input-error" : ""}
+                  disabled={enviando}
                   required
                 ></textarea>
+                {erroresCampo.mensaje && (
+                  <span className="field-error-text">{erroresCampo.mensaje}</span>
+                )}
               </div>
 
-              <button type="submit" className="btn-enviar-contacto" disabled={enviando}>
-                {enviando ? "Enviando..." : "Enviar mensaje"}
+              <button
+                type="submit"
+                className="btn-enviar-contacto"
+                disabled={enviando}
+              >
+                {enviando ? "Enviando mensaje..." : "Enviar mensaje"}
               </button>
 
               {errorContacto && (
-                <div className="form-error-alert" style={{ marginTop: "0.75rem", color: "#b91c1c" }}>
+                <div className="contacto-error-alert" role="alert">
                   ⚠️ {errorContacto}
                 </div>
               )}
 
               {mensajeEnviado && (
-                <div className="contacto-success-alert">
-                  ✅ ¡Tu mensaje ha sido enviado correctamente! Nos pondremos en contacto pronto.
+                <div className="contacto-success-alert" role="status">
+                  <strong>
+                    ✅ ¡Mensaje enviado correctamente
+                    {mensajeEnviado.id ? ` (Radicado #${mensajeEnviado.id})` : ""}!
+                  </strong>
+                  <p>
+                    Recibimos tu consulta sobre <em>&ldquo;{mensajeEnviado.asunto}&rdquo;</em>. Te responderemos pronto al correo{" "}
+                    <strong>{mensajeEnviado.correo}</strong>.
+                  </p>
                 </div>
               )}
             </form>

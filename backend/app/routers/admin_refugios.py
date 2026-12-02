@@ -332,7 +332,10 @@ def obtener_estadisticas_generales(
     total_gatos = db.query(Mascota).filter(Mascota.tipo == "Gato", Mascota.estado != "Retirada").count()
     total_adopciones = db.query(Adopcion).count()
     adopciones_pendientes = db.query(Adopcion).filter(Adopcion.estado == "Pendiente").count()
-    contactos_no_leidos = db.query(Contacto).filter(Contacto.estado == "No leído").count()
+    contactos_no_leidos = db.query(Contacto).filter(
+        Contacto.estado.in_(["No leído", "Pendiente"]),
+        Contacto.archivado == False  # noqa: E712
+    ).count()
 
     return {
         "total_usuarios": total_usuarios,

@@ -339,6 +339,11 @@ class Contacto(Base):
         nullable=False
     )
 
+    asunto = Column(
+        String(200),
+        nullable=True
+    )
+
     mensaje = Column(
         Text,
         nullable=False
@@ -347,7 +352,36 @@ class Contacto(Base):
     estado = Column(
         String(30),
         default="No leído",
-        nullable=False
+        nullable=False,
+        index=True
+    )
+
+    archivado = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+        index=True
+    )
+
+    leido_en = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    respuesta_admin = Column(
+        Text,
+        nullable=True
+    )
+
+    respondido_en = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    respondido_por = Column(
+        Integer,
+        ForeignKey("usuarios.id", ondelete="SET NULL"),
+        nullable=True
     )
 
     fecha = Column(

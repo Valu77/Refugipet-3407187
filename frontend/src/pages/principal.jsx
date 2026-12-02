@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { apiFetch } from "../services/api";
+import { CONTACTO_INSTITUCIONAL } from "../constants/contactoInfo";
 import "../principal.css";
 
 const emojiPorTipo = {
@@ -210,9 +211,26 @@ function Principal() {
             <p>
               Si tienes alguna pregunta sobre una mascota o sobre el proceso de adopción, contáctanos sin compromiso.
             </p>
-            <Link to="/contacto" className="btn-contacto-lg">
-              Contactar al equipo
-            </Link>
+            <div className="ayuda-actions">
+              <Link to="/contacto" className="btn-contacto-lg">
+                Contactar al equipo
+              </Link>
+              <a
+                href={CONTACTO_INSTITUCIONAL.whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-whatsapp-lg"
+              >
+                💬 WhatsApp: {CONTACTO_INSTITUCIONAL.telefono}
+              </a>
+            </div>
+            <p className="ayuda-meta">
+              ✉️{" "}
+              <a href={CONTACTO_INSTITUCIONAL.mailtoHref}>
+                {CONTACTO_INSTITUCIONAL.correo}
+              </a>{" "}
+              · 📍 {CONTACTO_INSTITUCIONAL.direccion}, {CONTACTO_INSTITUCIONAL.ubicacion}
+            </p>
           </div>
         </section>
       </main>

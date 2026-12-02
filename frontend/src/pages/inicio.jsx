@@ -1,7 +1,13 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import { apiFetch } from "../services/api";
+import {
+  CONTACTO_INSTITUCIONAL,
+  formatearErrorConexionContacto,
+  validarMensajeContacto,
+} from "../constants/contactoInfo";
 import "../ini.css";
 
 import carru1 from "../assets/carrusel/carru1.png";
@@ -12,31 +18,52 @@ function Inicio() {
   const [formulario, setFormulario] = useState({
     nombre: "",
     correo: "",
+    asunto: "",
     mensaje: "",
   });
 
-  const [mensajeEnviado, setMensajeEnviado] = useState(false);
+  const [erroresCampo, setErroresCampo] = useState({});
+  const [mensajeEnviado, setMensajeEnviado] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [errorContacto, setErrorContacto] = useState("");
+  const enviandoRef = useRef(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormulario({
-      ...formulario,
+    setFormulario((prev) => ({
+      ...prev,
       [name]: value,
-    });
-    setMensajeEnviado(false);
+    }));
+    if (erroresCampo[name]) {
+      setErroresCampo((prev) => {
+        const copia = { ...prev };
+        delete copia[name];
+        return copia;
+      });
+    }
+    setMensajeEnviado(null);
     setErrorContacto("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (enviandoRef.current) return;
+
+    const errores = validarMensajeContacto(formulario);
+    if (Object.keys(errores).length > 0) {
+      setErroresCampo(errores);
+      setErrorContacto("Por favor revisa los campos señalados antes de enviar.");
+      return;
+    }
+
+    enviandoRef.current = true;
     setEnviando(true);
+    setErroresCampo({});
     setErrorContacto("");
-    setMensajeEnviado(false);
+    setMensajeEnviado(null);
 
     try {
-      const respuesta = await fetch("http://127.0.0.1:8000/api/contactos/", {
+      const creado = await apiFetch("/contactos/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -44,29 +71,26 @@ function Inicio() {
         body: JSON.stringify({
           nombre: formulario.nombre.trim(),
           correo: formulario.correo.trim().toLowerCase(),
+          asunto: formulario.asunto.trim(),
           mensaje: formulario.mensaje.trim(),
         }),
       });
 
-      const datos = await respuesta.json().catch(() => ({}));
-      if (!respuesta.ok) {
-        const msg = Array.isArray(datos.detail)
-          ? datos.detail.map((d) => d.msg || d).join(", ")
-          : datos.detail || "No se pudo enviar el mensaje.";
-        setErrorContacto(msg);
-        return;
-      }
-
-      setMensajeEnviado(true);
+      setMensajeEnviado({
+        id: creado?.id,
+        asunto: creado?.asunto || formulario.asunto.trim(),
+      });
       setFormulario({
         nombre: "",
         correo: "",
+        asunto: "",
         mensaje: "",
       });
-    } catch {
-      setErrorContacto("No se pudo conectar con el servidor.");
+    } catch (err) {
+      setErrorContacto(formatearErrorConexionContacto(err));
     } finally {
       setEnviando(false);
+      enviandoRef.current = false;
     }
   };
 
@@ -189,15 +213,55 @@ function Inicio() {
               <div className="contacto-info-side">
                 <h2>¿Tienes dudas o comentarios?</h2>
                 <p>
-                  Escríbenos y nuestro equipo te asesorará en todo lo referente al proceso de adopción o voluntariado.
+                  Escríbenos y nuestro equipo te asesorará en todo lo referente al proceso de adopción, voluntariado o vinculación de refugios.
                 </p>
+
+                <div className="landing-contact-list">
+                  <div className="landing-contact-item">
+                    <span>📍</span>
+                    <div>
+                      <strong>{CONTACTO_INSTITUCIONAL.ubicacion}</strong>
+                      <span>{CONTACTO_INSTITUCIONAL.direccion}</span>
+                    </div>
+                  </div>
+                  <div className="landing-contact-item">
+                    <span>✉️</span>
+                    <div>
+                      <strong>Correo electrónico</strong>
+                      <a href={CONTACTO_INSTITUCIONAL.mailtoHref}>
+                        {CONTACTO_INSTITUCIONAL.correo}
+                      </a>
+                    </div>
+                  </div>
+                  <div className="landing-contact-item">
+                    <span>📞</span>
+                    <div>
+                      <strong>Teléfono y WhatsApp</strong>
+                      <div className="landing-contact-links">
+                        <a href={CONTACTO_INSTITUCIONAL.telHref}>
+                          {CONTACTO_INSTITUCIONAL.telefono}
+                        </a>
+                        <span>·</span>
+                        <a
+                          href={CONTACTO_INSTITUCIONAL.whatsappHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="landing-wa-pill"
+                        >
+                          💬 WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="contacto-badge">
                   <span>✨ Respuestas en menos de 24 horas</span>
                 </div>
               </div>
 
               <div className="contacto-form-side">
-                <form onSubmit={handleSubmit} className="landing-form">
+                <form onSubmit={handleSubmit} className="landing-form" noValidate>
                   <div className="form-group">
                     <label htmlFor="nombre">Nombre completo</label>
                     <input
@@ -207,8 +271,13 @@ function Inicio() {
                       placeholder="Tu nombre completo"
                       value={formulario.nombre}
                       onChange={handleChange}
+                      maxLength={100}
+                      disabled={enviando}
                       required
                     />
+                    {erroresCampo.nombre && (
+                      <span className="landing-field-error">{erroresCampo.nombre}</span>
+                    )}
                   </div>
 
                   <div className="form-group">
@@ -220,8 +289,31 @@ function Inicio() {
                       placeholder="ejemplo@correo.com"
                       value={formulario.correo}
                       onChange={handleChange}
+                      maxLength={150}
+                      disabled={enviando}
                       required
                     />
+                    {erroresCampo.correo && (
+                      <span className="landing-field-error">{erroresCampo.correo}</span>
+                    )}
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="asunto">Asunto</label>
+                    <input
+                      type="text"
+                      id="asunto"
+                      name="asunto"
+                      placeholder="¿Sobre qué tema nos escribes?"
+                      value={formulario.asunto}
+                      onChange={handleChange}
+                      maxLength={200}
+                      disabled={enviando}
+                      required
+                    />
+                    {erroresCampo.asunto && (
+                      <span className="landing-field-error">{erroresCampo.asunto}</span>
+                    )}
                   </div>
 
                   <div className="form-group">
@@ -229,12 +321,17 @@ function Inicio() {
                     <textarea
                       id="mensaje"
                       name="mensaje"
-                      placeholder="Escribe tu mensaje aquí..."
+                      placeholder="Escribe tu mensaje aquí (mínimo 10 caracteres)..."
                       rows="4"
                       value={formulario.mensaje}
                       onChange={handleChange}
+                      maxLength={3000}
+                      disabled={enviando}
                       required
                     ></textarea>
+                    {erroresCampo.mensaje && (
+                      <span className="landing-field-error">{erroresCampo.mensaje}</span>
+                    )}
                   </div>
 
                   <button type="submit" className="btn-submit-landing" disabled={enviando}>
@@ -242,14 +339,16 @@ function Inicio() {
                   </button>
 
                   {errorContacto && (
-                    <div className="form-error-alert" style={{ marginTop: "0.75rem", color: "#b91c1c" }}>
+                    <div className="landing-error-banner" role="alert">
                       ⚠️ {errorContacto}
                     </div>
                   )}
 
                   {mensajeEnviado && (
-                    <div className="form-success-banner">
-                      ¡Gracias! Tu mensaje ha sido enviado correctamente.
+                    <div className="form-success-banner" role="status">
+                      ✅ ¡Gracias! Tu mensaje
+                      {mensajeEnviado.id ? ` (#${mensajeEnviado.id})` : ""} sobre{" "}
+                      <strong>&ldquo;{mensajeEnviado.asunto}&rdquo;</strong> fue enviado correctamente.
                     </div>
                   )}
                 </form>

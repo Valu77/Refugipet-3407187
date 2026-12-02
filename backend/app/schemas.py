@@ -357,14 +357,46 @@ class AdopcionConDetallesRespuesta(AdopcionRespuesta):
 
 class ContactoCrear(BaseModel):
 
-    nombre: str
+    nombre: str = Field(..., min_length=2, max_length=100)
     correo: EmailStr
-    mensaje: str
+    asunto: Optional[str] = Field(None, max_length=200)
+    mensaje: str = Field(..., min_length=5, max_length=3000)
+
+    @field_validator("nombre", "mensaje")
+    @classmethod
+    def validar_no_vacio(cls, v: str) -> str:
+        limpio = v.strip()
+        if not limpio:
+            raise ValueError("Este campo no puede estar vacío.")
+        return limpio
+
+    @field_validator("asunto")
+    @classmethod
+    def limpiar_asunto(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        limpio = v.strip()
+        return limpio or None
 
 
 class ContactoActualizar(BaseModel):
 
-    estado: str
+    estado: Optional[str] = None
+    archivado: Optional[bool] = None
+
+
+class ContactoResponderSolicitud(BaseModel):
+
+    asunto_respuesta: Optional[str] = Field(None, min_length=3, max_length=200)
+    respuesta: str = Field(..., min_length=5, max_length=4000)
+
+    @field_validator("respuesta")
+    @classmethod
+    def validar_respuesta(cls, v: str) -> str:
+        limpio = v.strip()
+        if len(limpio) < 5:
+            raise ValueError("La respuesta debe tener al menos 5 caracteres.")
+        return limpio
 
 
 class ContactoRespuesta(BaseModel):
@@ -372,12 +404,28 @@ class ContactoRespuesta(BaseModel):
     id: int
     nombre: str
     correo: EmailStr
+    asunto: Optional[str] = None
     mensaje: str
     estado: str
+    archivado: bool = False
     fecha: datetime
+    leido_en: Optional[datetime] = None
+    respuesta_admin: Optional[str] = None
+    respondido_en: Optional[datetime] = None
 
     class Config:
         from_attributes = True
+
+
+class ContactoResumenRespuesta(BaseModel):
+
+    total: int
+    activos: int
+    sin_leer: int
+    leidos: int
+    respondidos: int
+    archivados: int
+    smtp_habilitado: bool
 
 
 # ==========================================

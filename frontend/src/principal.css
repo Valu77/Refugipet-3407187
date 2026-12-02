@@ -389,6 +389,50 @@
   transform: translateY(-2px);
 }
 
+.ayuda-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.btn-whatsapp-lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background-color: #16a34a;
+  color: #ffffff !important;
+  font-weight: 700;
+  padding: 0.85rem 1.75rem;
+  border-radius: var(--radius-full);
+  font-size: 1rem;
+  transition: all var(--transition-fast);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-whatsapp-lg:hover {
+  background-color: #15803d;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.ayuda-meta {
+  margin-top: 1.25rem !important;
+  margin-bottom: 0 !important;
+  font-size: 0.9rem !important;
+  color: var(--text-muted);
+}
+
+.ayuda-meta a {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.ayuda-meta a:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 1024px) {
   .mascotas-grid-4 {
     grid-template-columns: repeat(2, 1fr);

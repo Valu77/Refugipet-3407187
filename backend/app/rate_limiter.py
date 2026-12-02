@@ -104,3 +104,10 @@ password_reset_rate_limiter = LoginRateLimiter(
     lockout_duration_seconds=900,
     window_duration_seconds=900
 )
+
+# Control de tasa para envío de mensajes de contacto (máx 10 cada 10 min)
+contacto_rate_limiter = LoginRateLimiter(
+    max_attempts=10,
+    lockout_duration_seconds=600,
+    window_duration_seconds=600
+)

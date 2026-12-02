@@ -7,16 +7,44 @@ import { API_URL } from "../../services/api";
 
 function claseEstado(estado) {
   const e = (estado || "").toLowerCase();
-  if (e === "disponible" || e === "aprobado" || e === "aprobada" || e === "leído") {
+  if (e === "disponible" || e === "aprobado" || e === "aprobada" || e === "respondido") {
     return "estado-admin disponible-admin";
   }
-  if (e === "adoptada") {
+  if (e === "adoptada" || e === "leído" || e === "leido") {
     return "estado-admin adoptada-admin";
   }
   if (e === "rechazado" || e === "rechazada" || e === "suspendido" || e === "retirada") {
     return "estado-admin rechazado-admin";
   }
   return "estado-admin proceso-admin";
+}
+
+function extraerAsuntoYContenido(msg) {
+  if (!msg) return { asunto: "Consulta general", contenido: "" };
+  const texto = msg.mensaje || "";
+  if (msg.asunto && msg.asunto.trim()) {
+    return { asunto: msg.asunto.trim(), contenido: texto };
+  }
+  const match = texto.match(/^\[Asunto:\s*(.+?)\]\s*([\s\S]*)$/);
+  if (match) {
+    return {
+      asunto: match[1].trim() || "Consulta general",
+      contenido: match[2].trim(),
+    };
+  }
+  return { asunto: "Consulta general", contenido: texto };
+}
+
+function formatearFechaHora(fechaIso) {
+  if (!fechaIso) return "-";
+  try {
+    return new Date(fechaIso).toLocaleString("es-CO", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return "-";
+  }
 }
 
 function Admin() {
@@ -93,7 +121,25 @@ function Admin() {
 
   // ================= MENSAJES =================
   const [mensajes, setMensajes] = useState([]);
+  const [resumenMensajes, setResumenMensajes] = useState({
+    total: 0,
+    activos: 0,
+    sin_leer: 0,
+    leidos: 0,
+    respondidos: 0,
+    archivados: 0,
+    smtp_habilitado: false,
+  });
   const [cargandoMensajes, setCargandoMensajes] = useState(false);
+  const [filtroMensaje, setFiltroMensaje] = useState("activos");
+  const [busquedaMensaje, setBusquedaMensaje] = useState("");
+  const [mensajeDetalle, setMensajeDetalle] = useState(null);
+  const [asuntoRespuesta, setAsuntoRespuesta] = useState("");
+  const [textoRespuesta, setTextoRespuesta] = useState("");
+  const [enviandoRespuesta, setEnviandoRespuesta] = useState(false);
+  const [errorModalMensaje, setErrorModalMensaje] = useState("");
+  const [exitoModalMensaje, setExitoModalMensaje] = useState("");
+  const [procesandoMensajeId, setProcesandoMensajeId] = useState(null);
 
   const obtenerToken = () => localStorage.getItem("token");
 
@@ -195,8 +241,12 @@ function Admin() {
   const cargarMensajes = useCallback(async () => {
     setCargandoMensajes(true);
     try {
-      const datos = await fetchAdmin("/contactos/");
+      const [datos, resumen] = await Promise.all([
+        fetchAdmin("/contactos/"),
+        fetchAdmin("/contactos/resumen"),
+      ]);
       setMensajes(datos);
+      setResumenMensajes(resumen);
     } catch (err) {
       setErrorGlobal(err.message);
     } finally {
@@ -242,6 +292,7 @@ function Admin() {
       if (modalAccionRefugio && !procesandoRefugio) setModalAccionRefugio(null);
       if (adopcionDetalle && !procesandoAdop) setAdopcionDetalle(null);
       if (mascotaAEliminar) setMascotaAEliminar(null);
+      if (mensajeDetalle && !enviandoRespuesta) setMensajeDetalle(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -253,6 +304,8 @@ function Admin() {
     adopcionDetalle,
     procesandoAdop,
     mascotaAEliminar,
+    mensajeDetalle,
+    enviandoRespuesta,
   ]);
 
   // ================= MASCOTAS FORM =================
@@ -513,33 +566,133 @@ function Admin() {
   };
 
   // ================= GESTIÓN DE MENSAJES =================
-  const cambiarEstadoMensaje = async (msg) => {
-    const nuevoEstado = msg.estado === "No leído" ? "Leído" : "No leído";
+  const abrirDetalleMensaje = (msg) => {
+    const { asunto } = extraerAsuntoYContenido(msg);
+    setMensajeDetalle(msg);
+    setAsuntoRespuesta(`Re: ${asunto}`);
+    setTextoRespuesta("");
+    setErrorModalMensaje("");
+    setExitoModalMensaje("");
+  };
+
+  const cambiarEstadoMensaje = async (msg, estadoForzado = null) => {
+    const estadoObjetivo =
+      estadoForzado ||
+      (msg.estado === "No leído" || msg.estado === "Pendiente" ? "Leído" : "No leído");
     setErrorGlobal("");
+    setProcesandoMensajeId(msg.id);
     try {
-      await fetchAdmin(`/contactos/${msg.id}`, {
+      const actualizado = await fetchAdmin(`/contactos/${msg.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: nuevoEstado }),
+        body: JSON.stringify({ estado: estadoObjetivo }),
       });
+      if (mensajeDetalle && mensajeDetalle.id === msg.id) {
+        setMensajeDetalle(actualizado);
+      }
       await Promise.all([cargarMensajes(), cargarEstadisticas()]);
     } catch (err) {
       setErrorGlobal(err.message);
+    } finally {
+      setProcesandoMensajeId(null);
     }
   };
 
-  const eliminarMensaje = async (id) => {
-    if (!window.confirm("¿Seguro que quieres eliminar este mensaje?")) return;
+  const alternarArchivoMensaje = async (msg) => {
+    const nuevoArchivado = !msg.archivado;
     setErrorGlobal("");
     setMensajeGlobal("");
+    setProcesandoMensajeId(msg.id);
     try {
-      await fetchAdmin(`/contactos/${id}`, { method: "DELETE" });
-      setMensajeGlobal("Mensaje eliminado.");
+      const actualizado = await fetchAdmin(`/contactos/${msg.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archivado: nuevoArchivado }),
+      });
+      setMensajeGlobal(
+        nuevoArchivado
+          ? `Mensaje #${msg.id} archivado correctamente.`
+          : `Mensaje #${msg.id} restaurado a la bandeja principal.`
+      );
+      if (mensajeDetalle && mensajeDetalle.id === msg.id) {
+        setMensajeDetalle(actualizado);
+      }
       await Promise.all([cargarMensajes(), cargarEstadisticas()]);
     } catch (err) {
       setErrorGlobal(err.message);
+    } finally {
+      setProcesandoMensajeId(null);
     }
   };
+
+  const enviarRespuestaCorreo = async (e) => {
+    e.preventDefault();
+    if (!mensajeDetalle || enviandoRespuesta) return;
+
+    if (textoRespuesta.trim().length < 5) {
+      setErrorModalMensaje("La respuesta debe tener al menos 5 caracteres.");
+      return;
+    }
+
+    setEnviandoRespuesta(true);
+    setErrorModalMensaje("");
+    setExitoModalMensaje("");
+
+    try {
+      const actualizado = await fetchAdmin(
+        `/contactos/${mensajeDetalle.id}/responder`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            asunto_respuesta: asuntoRespuesta.trim() || undefined,
+            respuesta: textoRespuesta.trim(),
+          }),
+        }
+      );
+      setMensajeDetalle(actualizado);
+      setTextoRespuesta("");
+      setExitoModalMensaje(
+        `Respuesta enviada correctamente a ${actualizado.correo}.`
+      );
+      setMensajeGlobal(
+        `Se envió la respuesta por correo a ${actualizado.nombre} (${actualizado.correo}).`
+      );
+      await Promise.all([cargarMensajes(), cargarEstadisticas()]);
+    } catch (err) {
+      setErrorModalMensaje(err.message);
+    } finally {
+      setEnviandoRespuesta(false);
+    }
+  };
+
+  const mensajesFiltrados = mensajes.filter((m) => {
+    const estaArchivado = Boolean(m.archivado);
+    if (filtroMensaje === "archivados") {
+      if (!estaArchivado) return false;
+    } else {
+      if (estaArchivado) return false;
+      if (
+        filtroMensaje === "sin_leer" &&
+        m.estado !== "No leído" &&
+        m.estado !== "Pendiente"
+      ) {
+        return false;
+      }
+      if (filtroMensaje === "leidos" && m.estado !== "Leído") return false;
+      if (filtroMensaje === "respondidos" && m.estado !== "Respondido") return false;
+    }
+
+    const q = busquedaMensaje.trim().toLowerCase();
+    if (!q) return true;
+    const { asunto, contenido } = extraerAsuntoYContenido(m);
+    return (
+      (m.nombre || "").toLowerCase().includes(q) ||
+      (m.correo || "").toLowerCase().includes(q) ||
+      asunto.toLowerCase().includes(q) ||
+      contenido.toLowerCase().includes(q)
+    );
+  });
 
   const refugiosFiltrados = refugios.filter((r) => {
     const q = busquedaRefugio.trim().toLowerCase();
@@ -695,8 +848,8 @@ function Admin() {
               </div>
 
               <div className="estadistica-card">
-                <h3>{mensajes.length}</h3>
-                <p>Mensajes ({estadisticas.contactos_no_leidos} sin leer)</p>
+                <h3>{resumenMensajes.activos || mensajes.filter((m) => !m.archivado).length}</h3>
+                <p>Mensajes activos ({estadisticas.contactos_no_leidos} sin leer)</p>
               </div>
             </div>
 
@@ -1246,66 +1399,160 @@ function Admin() {
           <section className="admin-tabla-seccion">
             <div className="admin-seccion-titulo">
               <div>
-                <h2>Mensajes de contacto</h2>
-                <p>Mensajes almacenados en PostgreSQL desde los formularios de contacto.</p>
+                <h2>Bandeja de mensajes</h2>
+                <p>
+                  Gestiona las consultas almacenadas en PostgreSQL, filtra por estado, responde por correo o archiva sin eliminar información.
+                </p>
+              </div>
+
+              <div className="admin-msg-counter-pill">
+                <span className="admin-msg-dot" />
+                <strong>{resumenMensajes.sin_leer}</strong> sin leer
               </div>
             </div>
 
+            <div className="admin-msg-stats-bar">
+              <div className="admin-msg-stat-chip">
+                <span>Activos</span>
+                <strong>{resumenMensajes.activos}</strong>
+              </div>
+              <div className="admin-msg-stat-chip pending">
+                <span>Sin leer / Pendientes</span>
+                <strong>{resumenMensajes.sin_leer}</strong>
+              </div>
+              <div className="admin-msg-stat-chip read">
+                <span>Leídos</span>
+                <strong>{resumenMensajes.leidos}</strong>
+              </div>
+              <div className="admin-msg-stat-chip replied">
+                <span>Respondidos</span>
+                <strong>{resumenMensajes.respondidos}</strong>
+              </div>
+              <div className="admin-msg-stat-chip archived">
+                <span>Archivados</span>
+                <strong>{resumenMensajes.archivados}</strong>
+              </div>
+            </div>
+
+            <div className="admin-toolbar">
+              <div className="admin-filtros" style={{ marginBottom: 0 }}>
+                {[
+                  { id: "activos", label: `Todos (${resumenMensajes.activos})` },
+                  { id: "sin_leer", label: `Sin leer (${resumenMensajes.sin_leer})` },
+                  { id: "leidos", label: `Leídos (${resumenMensajes.leidos})` },
+                  { id: "respondidos", label: `Respondidos (${resumenMensajes.respondidos})` },
+                  { id: "archivados", label: `Archivados (${resumenMensajes.archivados})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`admin-filtro-btn ${filtroMensaje === tab.id ? "activo" : ""}`}
+                    onClick={() => setFiltroMensaje(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                type="search"
+                className="admin-search-input"
+                placeholder="Buscar por remitente, correo, asunto o contenido..."
+                value={busquedaMensaje}
+                onChange={(e) => setBusquedaMensaje(e.target.value)}
+              />
+            </div>
+
             {cargandoMensajes ? (
-              <p>Cargando mensajes...</p>
-            ) : mensajes.length === 0 ? (
+              <p>Cargando bandeja de mensajes...</p>
+            ) : mensajesFiltrados.length === 0 ? (
               <div className="admin-bienvenida">
-                <h3>No hay mensajes</h3>
-                <p>Todavía no se han recibido mensajes desde el formulario de contacto.</p>
+                <h3>No hay mensajes en esta vista</h3>
+                <p>
+                  {busquedaMensaje.trim()
+                    ? "Ningún mensaje coincide con tu búsqueda actual."
+                    : "No se encontraron mensajes para el filtro seleccionado."}
+                </p>
               </div>
             ) : (
               <div className="admin-tabla">
                 <table>
                   <thead>
                     <tr>
-                      <th>Nombre</th>
-                      <th>Correo</th>
-                      <th>Mensaje</th>
+                      <th>Remitente</th>
+                      <th>Asunto y contenido</th>
                       <th>Fecha</th>
                       <th>Estado</th>
                       <th>Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {mensajes.map((mensaje) => (
-                      <tr key={mensaje.id}>
-                        <td>{mensaje.nombre}</td>
-                        <td>{mensaje.correo}</td>
-                        <td style={{ maxWidth: "280px" }}>{mensaje.mensaje}</td>
-                        <td>
-                          {mensaje.fecha
-                            ? new Date(mensaje.fecha).toLocaleDateString("es-CO")
-                            : "-"}
-                        </td>
-                        <td>
-                          <span className={claseEstado(mensaje.estado)}>
-                            {mensaje.estado}
-                          </span>
-                        </td>
-                        <td className="acciones">
-                          <button
-                            type="button"
-                            onClick={() => cambiarEstadoMensaje(mensaje)}
-                          >
-                            {mensaje.estado === "No leído"
-                              ? "Marcar leído"
-                              : "Marcar no leído"}
-                          </button>
-                          <button
-                            type="button"
-                            className="eliminar"
-                            onClick={() => eliminarMensaje(mensaje.id)}
-                          >
-                            Eliminar
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {mensajesFiltrados.map((mensaje) => {
+                      const { asunto, contenido } = extraerAsuntoYContenido(mensaje);
+                      const esSinLeer =
+                        mensaje.estado === "No leído" || mensaje.estado === "Pendiente";
+                      const ocupado = procesandoMensajeId === mensaje.id;
+
+                      return (
+                        <tr
+                          key={mensaje.id}
+                          className={esSinLeer && !mensaje.archivado ? "admin-row-unread" : ""}
+                        >
+                          <td>
+                            <strong>{mensaje.nombre}</strong>
+                            <div style={{ fontSize: "12px", color: "#6b7280" }}>
+                              {mensaje.correo}
+                            </div>
+                          </td>
+                          <td style={{ maxWidth: "320px" }}>
+                            <strong style={{ display: "block", color: "#075f99", marginBottom: "2px" }}>
+                              {asunto}
+                            </strong>
+                            <span className="admin-msg-preview">{contenido}</span>
+                          </td>
+                          <td style={{ whiteSpace: "nowrap", fontSize: "13px" }}>
+                            {formatearFechaHora(mensaje.fecha)}
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                              <span className={claseEstado(mensaje.estado)}>
+                                {esSinLeer ? "Pendiente / Sin leer" : mensaje.estado}
+                              </span>
+                              {mensaje.archivado && (
+                                <span className="estado-admin archivado-admin">
+                                  Archivado
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="acciones" style={{ flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                onClick={() => abrirDetalleMensaje(mensaje)}
+                              >
+                                Ver detalle
+                              </button>
+                              <button
+                                type="button"
+                                disabled={ocupado}
+                                onClick={() => cambiarEstadoMensaje(mensaje)}
+                              >
+                                {esSinLeer ? "Marcar leído" : "Marcar pendiente"}
+                              </button>
+                              <button
+                                type="button"
+                                className="archivar"
+                                disabled={ocupado}
+                                onClick={() => alternarArchivoMensaje(mensaje)}
+                              >
+                                {mensaje.archivado ? "Restaurar" : "Archivar"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1821,6 +2068,186 @@ function Admin() {
           </div>
         </div>
       )}
+
+      {/* ================= MODAL DETALLE Y RESPUESTA DE MENSAJE ================= */}
+      {mensajeDetalle && (() => {
+        const { asunto, contenido } = extraerAsuntoYContenido(mensajeDetalle);
+        const esSinLeer =
+          mensajeDetalle.estado === "No leído" || mensajeDetalle.estado === "Pendiente";
+        return (
+          <div
+            className="admin-modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => !enviandoRespuesta && setMensajeDetalle(null)}
+          >
+            <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="admin-modal-header">
+                <div>
+                  <h3>Mensaje #{mensajeDetalle.id}: {asunto}</h3>
+                  <p>
+                    Recibido el {formatearFechaHora(mensajeDetalle.fecha)}
+                  </p>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span className={claseEstado(mensajeDetalle.estado)}>
+                    {esSinLeer ? "Pendiente / Sin leer" : mensajeDetalle.estado}
+                  </span>
+                  {mensajeDetalle.archivado && (
+                    <span className="estado-admin archivado-admin">Archivado</span>
+                  )}
+                  <button
+                    type="button"
+                    className="admin-modal-close"
+                    disabled={enviandoRespuesta}
+                    onClick={() => setMensajeDetalle(null)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="admin-modal-body">
+                <div className="admin-detail-grid">
+                  <div className="admin-detail-box">
+                    <span>Remitente</span>
+                    <strong>{mensajeDetalle.nombre}</strong>
+                  </div>
+                  <div className="admin-detail-box">
+                    <span>Correo electrónico</span>
+                    <strong>
+                      <a
+                        href={`mailto:${mensajeDetalle.correo}`}
+                        style={{ color: "#0868b2", textDecoration: "none" }}
+                      >
+                        {mensajeDetalle.correo}
+                      </a>
+                    </strong>
+                  </div>
+                  <div className="admin-detail-box full">
+                    <span>Asunto</span>
+                    <strong>{asunto}</strong>
+                  </div>
+                  <div className="admin-detail-box full">
+                    <span>Contenido del mensaje</span>
+                    <p style={{ margin: "4px 0 0", whiteSpace: "pre-line", color: "#1f2937", lineHeight: 1.6 }}>
+                      {contenido}
+                    </p>
+                  </div>
+                </div>
+
+                {mensajeDetalle.respuesta_admin && (
+                  <div className="admin-reply-history">
+                    <div className="admin-reply-history-head">
+                      <span>✅ Última respuesta enviada</span>
+                      <small>{formatearFechaHora(mensajeDetalle.respondido_en)}</small>
+                    </div>
+                    <p style={{ margin: 0, whiteSpace: "pre-line", lineHeight: 1.55 }}>
+                      {mensajeDetalle.respuesta_admin}
+                    </p>
+                  </div>
+                )}
+
+                <div className="admin-reply-box">
+                  <h4>Responder por correo electrónico</h4>
+
+                  {errorModalMensaje && (
+                    <div className="admin-alerta-error" style={{ marginBottom: "10px" }}>
+                      ⚠️ {errorModalMensaje}
+                    </div>
+                  )}
+
+                  {exitoModalMensaje && (
+                    <div className="admin-alerta-exito" style={{ marginBottom: "10px" }}>
+                      ✅ {exitoModalMensaje}
+                    </div>
+                  )}
+
+                  {resumenMensajes.smtp_habilitado ? (
+                    <form onSubmit={enviarRespuestaCorreo} className="admin-reply-form">
+                      <label>
+                        Asunto del correo
+                        <input
+                          type="text"
+                          value={asuntoRespuesta}
+                          onChange={(e) => setAsuntoRespuesta(e.target.value)}
+                          maxLength={200}
+                          disabled={enviandoRespuesta}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Respuesta para {mensajeDetalle.nombre}
+                        <textarea
+                          className="admin-modal-textarea"
+                          rows="4"
+                          placeholder="Escribe aquí tu respuesta oficial de RefugiPet..."
+                          value={textoRespuesta}
+                          onChange={(e) => setTextoRespuesta(e.target.value)}
+                          maxLength={4000}
+                          disabled={enviandoRespuesta}
+                          required
+                        />
+                      </label>
+                      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                        <button
+                          type="submit"
+                          className="admin-btn-ok"
+                          disabled={enviandoRespuesta}
+                        >
+                          {enviandoRespuesta
+                            ? "Enviando correo..."
+                            : "✉️ Enviar respuesta por correo"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="admin-smtp-notice">
+                      <p style={{ margin: "0 0 8px" }}>
+                        ℹ️ El servidor aún no tiene habilitado el envío automático SMTP en este entorno.
+                      </p>
+                      <a
+                        href={`mailto:${mensajeDetalle.correo}?subject=${encodeURIComponent(`Re: ${asunto}`)}`}
+                        className="admin-btn-sec"
+                        style={{ display: "inline-block", textDecoration: "none" }}
+                      >
+                        Abrir en tu cliente de correo
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  className="admin-btn-sec"
+                  disabled={enviandoRespuesta || procesandoMensajeId === mensajeDetalle.id}
+                  onClick={() => cambiarEstadoMensaje(mensajeDetalle)}
+                >
+                  {esSinLeer ? "Marcar como leído" : "Marcar como pendiente"}
+                </button>
+                <button
+                  type="button"
+                  className="admin-btn-sec"
+                  disabled={enviandoRespuesta || procesandoMensajeId === mensajeDetalle.id}
+                  onClick={() => alternarArchivoMensaje(mensajeDetalle)}
+                >
+                  {mensajeDetalle.archivado ? "Restaurar de archivo" : "Archivar mensaje"}
+                </button>
+                <button
+                  type="button"
+                  className="admin-btn-principal"
+                  disabled={enviandoRespuesta}
+                  onClick={() => setMensajeDetalle(null)}
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ================= MODAL CONFIRMACIÓN ELIMINAR MASCOTA ================= */}
       {mascotaAEliminar && (

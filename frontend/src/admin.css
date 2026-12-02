@@ -817,4 +817,219 @@ body {
     grid-template-columns: 1fr;
   }
 
+  .admin-search-input {
+    min-width: 100%;
+    max-width: 100%;
+  }
+
+  .admin-msg-stats-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ================= BANDEJA DE MENSAJES ADMIN ================= */
+.admin-msg-counter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.admin-msg-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff9500;
+  box-shadow: 0 0 0 3px rgba(255, 149, 0, 0.22);
+}
+
+.admin-msg-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.admin-msg-stat-chip {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-top: 3px solid #0066b3;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.admin-msg-stat-chip span {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.admin-msg-stat-chip strong {
+  font-size: 20px;
+  color: #075f99;
+}
+
+.admin-msg-stat-chip.pending {
+  border-top-color: #ff9500;
+  background: #fffaf0;
+}
+
+.admin-msg-stat-chip.pending strong {
+  color: #b45309;
+}
+
+.admin-msg-stat-chip.read {
+  border-top-color: #3b82f6;
+}
+
+.admin-msg-stat-chip.replied {
+  border-top-color: #10b981;
+  background: #f0fdf4;
+}
+
+.admin-msg-stat-chip.replied strong {
+  color: #065f46;
+}
+
+.admin-msg-stat-chip.archived {
+  border-top-color: #64748b;
+}
+
+.admin-row-unread td {
+  background: #f8fbff;
+}
+
+.admin-msg-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  color: #4b5563;
+  line-height: 1.45;
+}
+
+.archivado-admin {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.acciones .archivar {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.acciones .archivar:hover {
+  background: #e2e8f0;
+}
+
+.admin-reply-history {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  color: #065f46;
+  font-size: 14px;
+}
+
+.admin-reply-history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.admin-reply-history-head small {
+  color: #047857;
+  font-weight: 500;
+}
+
+.admin-reply-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.admin-reply-box h4 {
+  margin: 0 0 12px;
+  color: #075f99;
+  font-size: 15px;
+}
+
+.admin-reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-reply-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.admin-reply-form input[type="text"] {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #1f2937;
+  background: #ffffff;
+}
+
+.admin-reply-form input[type="text"]:focus {
+  outline: none;
+  border-color: #0066b3;
+}
+
+.admin-smtp-notice {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .admin-contenido {
+    padding: 14px;
+  }
+
+  .admin-tabla-seccion {
+    padding: 16px;
+  }
+
+  .admin-modal-header,
+  .admin-modal-body,
+  .admin-modal-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .admin-modal-footer {
+    flex-direction: column-reverse;
+  }
+
+  .admin-modal-footer button {
+    width: 100%;
+  }
 }
