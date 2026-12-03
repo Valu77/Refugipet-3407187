@@ -718,3 +718,74 @@
     font-size: 2rem;
   }
 }
+/* RefugiPet: filtros desplegables solo para celulares */
+.btn-mostrar-filtros {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .adopcion-hero-banner {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+
+  .btn-mostrar-filtros {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    margin-top: 0.85rem;
+    border: 1px solid #b9d7ee;
+    border-radius: 10px;
+    background: #eaf4fd;
+    color: #09659a;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .filtros-card .filters-select-grid.filtros-movil-cerrados {
+    display: none;
+  }
+
+  .filtros-card .filters-select-grid.filtros-movil-abiertos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+    margin-top: 1rem;
+  }
+
+  .filtros-card .filters-select-grid.filtros-movil-abiertos .select-group,
+  .filtros-card .filters-select-grid.filtros-movil-abiertos select,
+  .filtros-card .filters-select-grid.filtros-movil-abiertos .btn-limpiar-filtros {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}
+
+/* Ajustes del catálogo para celulares */
+@media (max-width: 600px) {
+  .results-counter-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .results-counter-bar h2 {
+    font-size: 1.25rem;
+    line-height: 1.35;
+    margin: 0;
+  }
+
+  .mascotas-grid {
+    gap: 1rem;
+  }
+
+  .pet-catalog-card {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}

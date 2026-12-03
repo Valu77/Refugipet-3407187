@@ -562,3 +562,76 @@ Calle 72 # 10-34, Bogotá D. C., Colombia
         html=html,
         reply_to="refugipet123@gmail.com",
     )
+
+# ==========================================================
+# VERIFICACIÓN DE CAMBIO DE CORREO - REFUGIPET
+# ==========================================================
+
+def enviar_verificacion_cambio_correo(
+    destinatario: str,
+    nombre_usuario: str,
+    enlace_verificacion: str
+) -> Tuple[bool, str]:
+
+    nombre_seguro = escape(nombre_usuario)
+    enlace_seguro = escape(enlace_verificacion, quote=True)
+
+    texto_plano = (
+        f"Hola, {nombre_usuario}.\n\n"
+        "Recibimos una solicitud para cambiar el correo "
+        "electrónico de tu cuenta RefugiPet.\n\n"
+        "Confirma tu nuevo correo desde este enlace:\n"
+        f"{enlace_verificacion}\n\n"
+        "El enlace tendrá una validez de 30 minutos.\n"
+        "Si no solicitaste este cambio, ignora el mensaje."
+    )
+
+    html = f"""
+    <div style="
+        font-family:Arial,sans-serif;
+        max-width:520px;
+        margin:auto;
+        padding:24px;
+        background:#ffffff;
+    ">
+        <h1 style="color:#0868b2;">🐾 RefugiPet</h1>
+
+        <h2>Verifica tu nuevo correo</h2>
+
+        <p>Hola, {nombre_seguro}.</p>
+
+        <p>
+            Recibimos una solicitud para cambiar
+            el correo electrónico de tu cuenta.
+        </p>
+
+        <p>
+            Para confirmar tu nueva dirección,
+            presiona el siguiente botón.
+        </p>
+
+        <a href="{enlace_seguro}" style="
+            display:inline-block;
+            background:#0868b2;
+            color:white;
+            padding:14px 22px;
+            border-radius:8px;
+            text-decoration:none;
+            font-weight:bold;
+        ">
+            Verificar correo
+        </a>
+
+        <p style="font-size:13px;color:#64748b;">
+            El enlace caduca en 30 minutos.
+            Si no solicitaste el cambio, ignora este mensaje.
+        </p>
+    </div>
+    """
+
+    return _construir_y_enviar_smtp(
+        destinatario=destinatario,
+        asunto="RefugiPet - Verifica tu nuevo correo",
+        texto_plano=texto_plano,
+        html=html
+    )
