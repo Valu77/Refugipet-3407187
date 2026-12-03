@@ -35,7 +35,12 @@ router = APIRouter(
 )
 def listar_refugios(
     estado: Optional[str] = Query(
-        None, description="Filtrar por estado: pendiente, aprobado, rechazado, suspendido"),
+        None,
+        description=(
+            "Filtrar por estado: "
+            "pendiente, aprobado, rechazado, suspendido"
+        ),
+    ),
     db: Session = Depends(get_db),
     admin: Usuario = Depends(get_current_admin)
 ):
@@ -49,7 +54,9 @@ def listar_refugios(
     # Cargar correo y conteo de mascotas para cada refugio
     for r in refugios:
         r.correo = r.usuario.correo if r.usuario else None
-        r.total_mascotas = db.query(Mascota).filter(Mascota.refugio_id == r.id).count()
+        r.total_mascotas = (
+            db.query(Mascota).filter(Mascota.refugio_id == r.id).count()
+        )
 
     return refugios
 
@@ -77,7 +84,10 @@ def aprobar_refugio(
     if refugio.estado != "pendiente":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Solo se pueden aprobar solicitudes de refugio que estén en estado pendiente."
+            detail=(
+                "Solo se pueden aprobar solicitudes de refugio "
+                "que estén en estado pendiente."
+            )
         )
 
     refugio.estado = "aprobado"
@@ -87,7 +97,10 @@ def aprobar_refugio(
         db=db,
         usuario_id=refugio.usuario_id,
         titulo="¡Tu refugio fue aprobado!",
-        mensaje=f"El refugio '{refugio.nombre_refugio}' ya está aprobado y habilitado para publicar mascotas.",
+        mensaje=(
+            f"El refugio '{refugio.nombre_refugio}' ya está aprobado "
+            "y habilitado para publicar mascotas."
+        ),
         tipo="refugio_aprobado",
         enlace="/refugio"
     )
@@ -95,7 +108,9 @@ def aprobar_refugio(
     db.refresh(refugio)
 
     refugio.correo = refugio.usuario.correo if refugio.usuario else None
-    refugio.total_mascotas = db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    refugio.total_mascotas = (
+        db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    )
     return refugio
 
 
@@ -123,16 +138,19 @@ def rechazar_refugio(
     if refugio.estado != "pendiente":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Solo se pueden rechazar solicitudes de refugio que estén en estado pendiente."
+            detail=(
+                "Solo se pueden rechazar solicitudes de refugio "
+                "que estén en estado pendiente."
+            )
         )
 
     if not datos.motivo_rechazo or len(datos.motivo_rechazo.strip()) < 5:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                            "Debe proporcionar una justificación clara de al menos "
-                            "5 caracteres para rechazar la solicitud."
-                            )
+                "Debe proporcionar una justificación clara de al menos "
+                "5 caracteres para rechazar la solicitud."
+            )
         )
 
     refugio.estado = "rechazado"
@@ -142,7 +160,10 @@ def rechazar_refugio(
         db=db,
         usuario_id=refugio.usuario_id,
         titulo="Solicitud de refugio rechazada",
-        mensaje=f"Tu solicitud para '{refugio.nombre_refugio}' fue rechazada. Motivo: {refugio.motivo_rechazo}",
+        mensaje=(
+            f"Tu solicitud para '{refugio.nombre_refugio}' fue rechazada. "
+            f"Motivo: {refugio.motivo_rechazo}"
+        ),
         tipo="refugio_rechazado",
         enlace="/iniciosesion"
     )
@@ -150,7 +171,9 @@ def rechazar_refugio(
     db.refresh(refugio)
 
     refugio.correo = refugio.usuario.correo if refugio.usuario else None
-    refugio.total_mascotas = db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    refugio.total_mascotas = (
+        db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    )
     return refugio
 
 
@@ -183,12 +206,17 @@ def suspender_refugio(
 
     motivo = ""
     if datos:
-        motivo = (datos.motivo_suspension or datos.motivo_rechazo or "").strip()
+        motivo = (
+            datos.motivo_suspension or datos.motivo_rechazo or ""
+        ).strip()
 
     if len(motivo) < 5:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Debe proporcionar un motivo de al menos 5 caracteres para suspender el refugio."
+            detail=(
+                "Debe proporcionar un motivo de al menos 5 caracteres "
+                "para suspender el refugio."
+            )
         )
 
     refugio.estado = "suspendido"
@@ -197,7 +225,10 @@ def suspender_refugio(
         db=db,
         usuario_id=refugio.usuario_id,
         titulo="Refugio suspendido temporalmente",
-        mensaje=f"El refugio '{refugio.nombre_refugio}' fue suspendido. Motivo: {motivo}",
+        mensaje=(
+            f"El refugio '{refugio.nombre_refugio}' fue suspendido. "
+            f"Motivo: {motivo}"
+        ),
         tipo="refugio_suspendido",
         enlace="/iniciosesion"
     )
@@ -205,7 +236,9 @@ def suspender_refugio(
     db.refresh(refugio)
 
     refugio.correo = refugio.usuario.correo if refugio.usuario else None
-    refugio.total_mascotas = db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    refugio.total_mascotas = (
+        db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    )
     return refugio
 
 
@@ -238,7 +271,10 @@ def reactivar_refugio(
         db=db,
         usuario_id=refugio.usuario_id,
         titulo="Refugio reactivado",
-        mensaje=f"Tu refugio '{refugio.nombre_refugio}' fue reactivado y vuelve a estar operativo.",
+        mensaje=(
+            f"Tu refugio '{refugio.nombre_refugio}' fue reactivado "
+            "y vuelve a estar operativo."
+        ),
         tipo="refugio_reactivado",
         enlace="/refugio"
     )
@@ -246,7 +282,9 @@ def reactivar_refugio(
     db.refresh(refugio)
 
     refugio.correo = refugio.usuario.correo if refugio.usuario else None
-    refugio.total_mascotas = db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    refugio.total_mascotas = (
+        db.query(Mascota).filter(Mascota.refugio_id == refugio.id).count()
+    )
     return refugio
 
 
@@ -273,7 +311,10 @@ def obtener_mascotas_de_refugio(
     if refugio.estado != "aprobado":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="No es posible consultar las mascotas porque el refugio no se encuentra aprobado."
+            detail=(
+                "No es posible consultar las mascotas porque el refugio "
+                "no se encuentra aprobado."
+            )
         )
 
     mascotas = db.query(Mascota).filter(
@@ -323,15 +364,33 @@ def obtener_estadisticas_generales(
 ):
     total_usuarios = db.query(Usuario).filter(Usuario.rol == "usuario").count()
     total_refugios = db.query(Refugio).count()
-    refugios_pendientes = db.query(Refugio).filter(Refugio.estado == "pendiente").count()
-    refugios_aprobados = db.query(Refugio).filter(Refugio.estado == "aprobado").count()
-    total_mascotas = db.query(Mascota).filter(Mascota.estado != "Retirada").count()
-    mascotas_disponibles = db.query(Mascota).filter(Mascota.estado == "Disponible").count()
-    mascotas_adoptadas = db.query(Mascota).filter(Mascota.estado == "Adoptada").count()
-    total_perros = db.query(Mascota).filter(Mascota.tipo == "Perro", Mascota.estado != "Retirada").count()
-    total_gatos = db.query(Mascota).filter(Mascota.tipo == "Gato", Mascota.estado != "Retirada").count()
+    refugios_pendientes = db.query(Refugio).filter(
+        Refugio.estado == "pendiente"
+    ).count()
+    refugios_aprobados = db.query(Refugio).filter(
+        Refugio.estado == "aprobado"
+    ).count()
+    total_mascotas = db.query(Mascota).filter(
+        Mascota.estado != "Retirada"
+    ).count()
+    mascotas_disponibles = db.query(Mascota).filter(
+        Mascota.estado == "Disponible"
+    ).count()
+    mascotas_adoptadas = db.query(Mascota).filter(
+        Mascota.estado == "Adoptada"
+    ).count()
+    total_perros = db.query(Mascota).filter(
+        Mascota.tipo == "Perro",
+        Mascota.estado != "Retirada"
+    ).count()
+    total_gatos = db.query(Mascota).filter(
+        Mascota.tipo == "Gato",
+        Mascota.estado != "Retirada"
+    ).count()
     total_adopciones = db.query(Adopcion).count()
-    adopciones_pendientes = db.query(Adopcion).filter(Adopcion.estado == "Pendiente").count()
+    adopciones_pendientes = db.query(Adopcion).filter(
+        Adopcion.estado == "Pendiente"
+    ).count()
     contactos_no_leidos = db.query(Contacto).filter(
         Contacto.estado.in_(["No leído", "Pendiente"]),
         Contacto.archivado == False  # noqa: E712

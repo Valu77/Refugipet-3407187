@@ -156,7 +156,7 @@ def test_registro_refugio_valido(db, datos_refugio):
         nuevo_usuario.password
     )
 
-    db.flush.assert_called_once()
+    assert db.flush.call_count == 2
     db.commit.assert_called_once()
 
 

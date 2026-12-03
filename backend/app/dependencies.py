@@ -91,7 +91,11 @@ def get_current_refugio(
             detail="Acceso denegado: se requiere una cuenta de refugio"
         )
 
-    refugio = db.query(Refugio).filter(Refugio.usuario_id == usuario.id).first()
+    refugio = (
+        db.query(Refugio)
+        .filter(Refugio.usuario_id == usuario.id)
+        .first()
+    )
     if not refugio:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -102,16 +106,19 @@ def get_current_refugio(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
-                            "Tu solicitud de registro como refugio está "
-                            "pendiente de aprobación por el administrador general."
-                            )
+                "Tu solicitud de registro como refugio está pendiente "
+                "de aprobación por el administrador general."
+            )
         )
 
     if refugio.estado == "rechazado":
         motivo = refugio.motivo_rechazo or "No especificado"
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Tu solicitud de registro como refugio fue rechazada. Motivo: {motivo}"
+            detail=(
+                "Tu solicitud de registro como refugio fue rechazada. "
+                f"Motivo: {motivo}"
+            )
         )
 
     if refugio.estado == "suspendido":
@@ -119,7 +126,10 @@ def get_current_refugio(
         detalle = (
             f"Este refugio se encuentra suspendido. Motivo: {motivo}"
             if motivo
-            else "Este refugio se encuentra suspendido. Por favor contacta al administrador."
+            else (
+                "Este refugio se encuentra suspendido. "
+                "Por favor contacta al administrador."
+            )
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -139,20 +149,30 @@ def get_current_admin_or_refugio(
     usuario: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db)
 ) -> Usuario:
-    """Permite acceso a administradores o a cuentas de refugio aprobadas."""
+    """Permite acceso a administradores o a refugios aprobados."""
     if usuario.rol == "admin":
         return usuario
 
     if usuario.rol == "refugio":
-        refugio = db.query(Refugio).filter(Refugio.usuario_id == usuario.id).first()
+        refugio = (
+            db.query(Refugio)
+            .filter(Refugio.usuario_id == usuario.id)
+            .first()
+        )
         if not refugio or refugio.estado != "aprobado":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tu cuenta de refugio debe estar aprobada para realizar esta acción."
+                detail=(
+                    "Tu cuenta de refugio debe estar aprobada "
+                    "para realizar esta acción."
+                )
             )
         return usuario
 
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="Acceso denegado: se requieren privilegios de administrador o refugio aprobado."
+        detail=(
+            "Acceso denegado: se requieren privilegios de "
+            "administrador o refugio aprobado."
+        )
     )

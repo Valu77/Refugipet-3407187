@@ -231,38 +231,68 @@ _PLANTILLA_RESPUESTA_CONTACTO_HTML = """
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Respuesta de RefugiPet</title>
 </head>
-<body style="margin:0;padding:0;background:#f0f4f8;font-family:Arial,sans-serif;">
-<table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 0;background:#f0f4f8;">
+<body style="
+    margin:0;padding:0;background:#f0f4f8;font-family:Arial,sans-serif;
+">
+<table width="100%" cellpadding="0" cellspacing="0"
+       style="padding:32px 0;background:#f0f4f8;">
 <tr>
 <td align="center">
-<table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;max-width:560px;width:100%;overflow:hidden;">
+<table width="560" cellpadding="0" cellspacing="0" style="
+    background:#ffffff;border-radius:12px;max-width:560px;width:100%;
+    overflow:hidden;
+">
 <tr>
 <td style="background:#0868b2;padding:28px 30px;text-align:center;">
     <h1 style="color:#ffffff;margin:0;">🐾 RefugiPet</h1>
-    <p style="color:#e0f2fe;margin:6px 0 0;font-size:14px;">Respuesta a tu mensaje de contacto</p>
+    <p style="color:#e0f2fe;margin:6px 0 0;font-size:14px;">
+        Respuesta a tu mensaje de contacto
+    </p>
 </td>
 </tr>
 <tr>
 <td style="padding:32px;">
     <h2 style="color:#17324d;margin-top:0;">Hola, {nombre_destinatario}</h2>
     <p style="color:#4a5568;line-height:1.6;">
-        Gracias por comunicarte con <strong>RefugiPet</strong>. Nuestro equipo ha revisado tu consulta:
+        Gracias por comunicarte con <strong>RefugiPet</strong>.
+        Nuestro equipo ha revisado tu consulta:
     </p>
-    <div style="background:#f8fafc;border-left:4px solid #0868b2;padding:12px 16px;border-radius:6px;margin:16px 0;">
-        <p style="margin:0 0 4px;font-size:12px;color:#64748b;text-transform:uppercase;font-weight:bold;">Asunto de tu consulta</p>
-        <p style="margin:0;color:#1e293b;font-weight:600;">{asunto_original}</p>
+    <div style="
+        background:#f8fafc;border-left:4px solid #0868b2;
+        padding:12px 16px;border-radius:6px;margin:16px 0;
+    ">
+        <p style="
+            margin:0 0 4px;font-size:12px;color:#64748b;
+            text-transform:uppercase;font-weight:bold;
+        ">Asunto de tu consulta</p>
+        <p style="margin:0;color:#1e293b;font-weight:600;">
+            {asunto_original}
+        </p>
     </div>
-    <div style="background:#fffaf0;border:1px solid #fde68a;padding:18px;border-radius:8px;margin:20px 0;">
-        <p style="margin:0 0 8px;font-size:12px;color:#b45309;text-transform:uppercase;font-weight:bold;">Respuesta del equipo RefugiPet</p>
-        <p style="margin:0;color:#1f2937;line-height:1.65;white-space:pre-line;">{mensaje_respuesta}</p>
+    <div style="
+        background:#fffaf0;border:1px solid #fde68a;padding:18px;
+        border-radius:8px;margin:20px 0;
+    ">
+        <p style="
+            margin:0 0 8px;font-size:12px;color:#b45309;
+            text-transform:uppercase;font-weight:bold;
+        ">Respuesta del equipo RefugiPet</p>
+        <p style="
+            margin:0;color:#1f2937;line-height:1.65;white-space:pre-line;
+        ">{mensaje_respuesta}</p>
     </div>
     <p style="color:#4a5568;font-size:14px;line-height:1.6;">
-        Si necesitas más información, puedes escribirnos a <strong>refugipet123@gmail.com</strong> o por WhatsApp al <strong>3236648259</strong>.
+        Si necesitas más información, puedes escribirnos a
+        <strong>refugipet123@gmail.com</strong> o por WhatsApp al
+        <strong>3236648259</strong>.
     </p>
 </td>
 </tr>
 <tr>
-<td style="background:#f8fafc;text-align:center;padding:18px;border-top:1px solid #e2e8f0;">
+<td style="
+    background:#f8fafc;text-align:center;padding:18px;
+    border-top:1px solid #e2e8f0;
+">
     <p style="color:#64748b;font-size:12px;margin:0 0 4px;">
         RefugiPet · Calle 72 # 10-34, Bogotá D. C., Colombia
     </p>
@@ -498,13 +528,17 @@ def enviar_correo_respuesta_contacto(
     mensaje_respuesta: str
 ) -> Tuple[bool, str]:
 
-    asunto_limpio = (asunto_respuesta or "").strip() or f"Re: {asunto_original or 'Tu consulta en RefugiPet'}"
     asunto_origen = (asunto_original or "").strip() or "Consulta general"
+    asunto_limpio = (
+        (asunto_respuesta or "").strip()
+        or f"Re: {asunto_original or 'Tu consulta en RefugiPet'}"
+    )
 
     texto_plano = f"""
 Hola, {nombre_destinatario}.
 
-Gracias por escribirnos a RefugiPet. En respuesta a tu consulta ("{asunto_origen}"):
+Gracias por escribirnos a RefugiPet.
+En respuesta a tu consulta ("{asunto_origen}"):
 
 {mensaje_respuesta}
 

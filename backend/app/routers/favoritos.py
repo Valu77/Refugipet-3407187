@@ -99,7 +99,10 @@ def agregar_favorito(
         db.add(nuevo)
         db.commit()
 
-    return {"mensaje": "Mascota agregada a favoritos", "mascota_id": mascota_id}
+    return {
+        "mensaje": "Mascota agregada a favoritos",
+        "mascota_id": mascota_id
+    }
 
 
 @router.delete("/{mascota_id}")
@@ -117,4 +120,7 @@ def eliminar_favorito(
         db.delete(fav)
         db.commit()
 
-    return {"mensaje": "Mascota eliminada de favoritos", "mascota_id": mascota_id}
+    return {
+        "mensaje": "Mascota eliminada de favoritos",
+        "mascota_id": mascota_id
+    }

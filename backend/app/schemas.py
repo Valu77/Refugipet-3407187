@@ -1,4 +1,10 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator
+)
 from typing import Optional
 from datetime import datetime
 
@@ -12,7 +18,9 @@ class UsuarioRegistro(BaseModel):
     nombre: str = Field(..., min_length=2, max_length=100)
     correo: EmailStr
     password: str = Field(..., min_length=12, max_length=128)
-    confirmar_password: Optional[str] = Field(None, min_length=12, max_length=128)
+    confirmar_password: Optional[str] = Field(
+        None, min_length=12, max_length=128
+    )
 
     @field_validator("correo")
     @classmethod
@@ -23,12 +31,17 @@ class UsuarioRegistro(BaseModel):
     @classmethod
     def validar_password_segura(cls, v: str) -> str:
         if len(v) < 12:
-            raise ValueError("La contraseña debe tener como mínimo 12 caracteres.")
+            raise ValueError(
+                "La contraseña debe tener como mínimo 12 caracteres."
+            )
         return v
 
     @model_validator(mode="after")
     def verificar_confirmacion_password(self):
-        if self.confirmar_password is not None and self.password != self.confirmar_password:
+        if (
+            self.confirmar_password is not None
+            and self.password != self.confirmar_password
+        ):
             raise ValueError("Las contraseñas no coinciden.")
         return self
 
@@ -74,7 +87,9 @@ class UsuarioCambiarPassword(BaseModel):
     @classmethod
     def validar_password_segura(cls, v: str) -> str:
         if len(v) < 12:
-            raise ValueError("La nueva contraseña debe tener como mínimo 12 caracteres.")
+            raise ValueError(
+                "La nueva contraseña debe tener como mínimo 12 caracteres."
+            )
         return v
 
     @model_validator(mode="after")
@@ -104,7 +119,9 @@ class RestablecerPasswordSolicitud(BaseModel):
     @classmethod
     def validar_password_segura(cls, v: str) -> str:
         if len(v) < 12:
-            raise ValueError("La nueva contraseña debe tener como mínimo 12 caracteres.")
+            raise ValueError(
+                "La nueva contraseña debe tener como mínimo 12 caracteres."
+            )
         return v
 
     @model_validator(mode="after")
@@ -190,7 +207,9 @@ class RefugioRegistro(BaseModel):
     @classmethod
     def validar_password_segura(cls, v: str) -> str:
         if len(v) < 12:
-            raise ValueError("La contraseña debe tener como mínimo 12 caracteres.")
+            raise ValueError(
+                "La contraseña debe tener como mínimo 12 caracteres."
+            )
         return v
 
     @model_validator(mode="after")
@@ -223,7 +242,9 @@ class RefugioRespuesta(BaseModel):
 class RefugioActualizarPerfil(BaseModel):
 
     nombre_refugio: Optional[str] = Field(None, min_length=2, max_length=150)
-    nombre_responsable: Optional[str] = Field(None, min_length=2, max_length=100)
+    nombre_responsable: Optional[str] = Field(
+        None, min_length=2, max_length=100
+    )
     telefono: Optional[str] = Field(None, min_length=7, max_length=30)
     ciudad: Optional[str] = Field(None, min_length=2, max_length=100)
     direccion: Optional[str] = Field(None, min_length=5, max_length=200)
@@ -239,7 +260,9 @@ class RefugioCambiarPassword(BaseModel):
     @classmethod
     def validar_password_segura(cls, v: str) -> str:
         if len(v) < 12:
-            raise ValueError("La nueva contraseña debe tener como mínimo 12 caracteres.")
+            raise ValueError(
+                "La nueva contraseña debe tener como mínimo 12 caracteres."
+            )
         return v
 
     @model_validator(mode="after")

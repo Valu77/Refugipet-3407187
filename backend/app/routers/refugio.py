@@ -141,12 +141,17 @@ def registrar_mascota_refugio(
 
     tipo_normalizado = _normalizar_tipo_mascota(datos.tipo)
 
+    tamano_limpio = datos.tamaño.strip()
     nueva_mascota = Mascota(
         refugio_id=refugio.id,
         nombre=datos.nombre.strip(),
         tipo=tipo_normalizado,
         edad=datos.edad,
-        tamaño="Pequeño" if datos.tamaño.strip().lower() == "pequeno" else datos.tamaño.strip(),
+        tamaño=(
+            "Pequeño"
+            if tamano_limpio.lower() == "pequeno"
+            else tamano_limpio
+        ),
         descripcion=datos.descripcion.strip() if datos.descripcion else None,
         imagen=datos.imagen,
         estado="Disponible"
@@ -251,15 +256,22 @@ def retirar_mascota_refugio(
             detail="Mascota no encontrada o no pertenece a tu refugio"
         )
 
-    # Si la mascota tiene solicitudes de adopción asociadas, cambiar a estado 'Retirada'
-    # para no romper el historial de solicitudes de adopción de la base de datos
-    tiene_solicitudes = db.query(Adopcion).filter(Adopcion.mascota_id == mascota.id).first()
+    # Si la mascota tiene solicitudes asociadas, cambiar a estado 'Retirada'
+    # para conservar el historial de solicitudes en la base de datos
+    tiene_solicitudes = (
+        db.query(Adopcion)
+        .filter(Adopcion.mascota_id == mascota.id)
+        .first()
+    )
 
     if tiene_solicitudes:
         mascota.estado = "Retirada"
         db.commit()
         return {
-            "mensaje": "Mascota retirada de la lista pública conservando su historial de adopción."
+            "mensaje": (
+                "Mascota retirada de la lista pública "
+                "conservando su historial de adopción."
+            )
         }
 
     # Si no tiene solicitudes vinculadas, se elimina limpiamente
@@ -353,7 +365,10 @@ def _aprobar_solicitud_adopcion(adopcion, mascota):
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Esta mascota ya fue marcada como adoptada en otra solicitud."
+            detail=(
+                "Esta mascota ya fue marcada como adoptada "
+                "en otra solicitud."
+            )
         )
 
     if mascota:
@@ -398,7 +413,10 @@ def responder_solicitud_adopcion(
     if not adopcion:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Solicitud de adopción no encontrada o no pertenece a tus mascotas"
+            detail=(
+                "Solicitud de adopción no encontrada "
+                "o no pertenece a tus mascotas"
+            )
         )
 
     _validar_estado_solicitud(adopcion, datos)
@@ -421,8 +439,9 @@ def responder_solicitud_adopcion(
             usuario_id=adopcion.usuario_id,
             titulo=f"¡Tu solicitud para {mascota.nombre} fue aprobada!",
             mensaje=(
-                f"El refugio {refugio.nombre_refugio} aprobó tu solicitud de adopción "
-                f"para {mascota.nombre}. Pronto se pondrán en contacto contigo."
+                f"El refugio {refugio.nombre_refugio} aprobó tu solicitud "
+                f"de adopción para {mascota.nombre}. Pronto se pondrán en "
+                "contacto contigo."
             ),
             tipo="adopcion_aprobada",
             enlace="/mis-solicitudes"
@@ -433,8 +452,8 @@ def responder_solicitud_adopcion(
             usuario_id=adopcion.usuario_id,
             titulo=f"Respuesta sobre tu solicitud para {mascota.nombre}",
             mensaje=(
-                f"El refugio {refugio.nombre_refugio} rechazó tu solicitud para {mascota.nombre}. "
-                f"Motivo: {adopcion.motivo_rechazo}"
+                f"El refugio {refugio.nombre_refugio} rechazó tu solicitud "
+                f"para {mascota.nombre}. Motivo: {adopcion.motivo_rechazo}"
             ),
             tipo="adopcion_rechazada",
             enlace="/mis-solicitudes"
@@ -444,7 +463,10 @@ def responder_solicitud_adopcion(
     db.refresh(adopcion)
 
     return {
-        "mensaje": f"Solicitud de adopción actualizada a '{adopcion.estado}' correctamente.",
+        "mensaje": (
+            f"Solicitud de adopción actualizada a '{adopcion.estado}' "
+            "correctamente."
+        ),
         "id": adopcion.id,
         "estado": adopcion.estado,
         "motivo_rechazo": adopcion.motivo_rechazo
@@ -526,7 +548,7 @@ def actualizar_perfil_refugio(
     for campo, valor in datos_actualizados.items():
         setattr(refugio, campo, valor)
 
-    # Si se actualiza el nombre del responsable, sincronizar el nombre del usuario
+    # Si se actualiza el nombre del responsable, sincronizar el usuario
     if datos.nombre_responsable:
         usuario.nombre = datos.nombre_responsable.strip()
 

@@ -443,7 +443,11 @@ class Favorito(Base):
 
     __tablename__ = "favoritos"
     __table_args__ = (
-        UniqueConstraint("usuario_id", "mascota_id", name="uq_favoritos_usuario_mascota"),
+        UniqueConstraint(
+            "usuario_id",
+            "mascota_id",
+            name="uq_favoritos_usuario_mascota"
+        ),
     )
 
     id = Column(

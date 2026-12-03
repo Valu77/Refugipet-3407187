@@ -121,8 +121,8 @@ def crear_adopcion(
             usuario_id=mascota.refugio.usuario_id,
             titulo=f"Nueva solicitud de adopción para {mascota.nombre}",
             mensaje=(
-                f"{usuario.nombre} ({adopcion.ciudad}) envió una solicitud de adopción "
-                f"para {mascota.nombre}."
+                f"{usuario.nombre} ({adopcion.ciudad}) envió una solicitud "
+                f"de adopción para {mascota.nombre}."
             ),
             tipo="solicitud_adopcion",
             enlace="/refugio"
@@ -132,8 +132,8 @@ def crear_adopcion(
             db=db,
             titulo=f"Nueva solicitud de adopción para {mascota.nombre}",
             mensaje=(
-                f"{usuario.nombre} ({adopcion.ciudad}) envió una solicitud de adopción "
-                f"para {mascota.nombre}."
+                f"{usuario.nombre} ({adopcion.ciudad}) envió una solicitud "
+                f"de adopción para {mascota.nombre}."
             ),
             tipo="solicitud_adopcion",
             enlace="/admin"
@@ -185,7 +185,10 @@ def obtener_mis_solicitudes(
         Adopcion.id.desc()
     ).all()
 
-    return [_enriquecer_adopcion(adopcion, usuario, mascota) for adopcion, mascota in filas]
+    return [
+        _enriquecer_adopcion(adopcion, usuario, mascota)
+        for adopcion, mascota in filas
+    ]
 
 
 @router.get(
@@ -253,10 +256,17 @@ def actualizar_adopcion(
     ).first()
 
     if datos.estado == "Aprobada":
-        if mascota and mascota.estado == "Adoptada" and adopcion.estado != "Aprobada":
+        if (
+            mascota
+            and mascota.estado == "Adoptada"
+            and adopcion.estado != "Aprobada"
+        ):
             raise HTTPException(
                 status_code=400,
-                detail="Esta mascota ya fue marcada como adoptada en otra solicitud."
+                detail=(
+                    "Esta mascota ya fue marcada como adoptada "
+                    "en otra solicitud."
+                )
             )
         if mascota:
             mascota.estado = "Adoptada"
@@ -273,20 +283,26 @@ def actualizar_adopcion(
                 usuario_id=adopcion.usuario_id,
                 titulo=f"¡Solicitud aprobada para {mascota.nombre}!",
                 mensaje=(
-                    f"Tu solicitud de adopción para {mascota.nombre} fue aprobada. "
-                    "Pronto se comunicarán contigo para coordinar la entrega."
+                    f"Tu solicitud de adopción para {mascota.nombre} "
+                    "fue aprobada. Pronto se comunicarán contigo para "
+                    "coordinar la entrega."
                 ),
                 tipo="adopcion_aprobada",
                 enlace="/mis-solicitudes"
             )
         else:
-            motivo_txt = f" Motivo: {adopcion.motivo_rechazo}" if adopcion.motivo_rechazo else ""
+            motivo_txt = (
+                f" Motivo: {adopcion.motivo_rechazo}"
+                if adopcion.motivo_rechazo
+                else ""
+            )
             crear_notificacion(
                 db=db,
                 usuario_id=adopcion.usuario_id,
                 titulo=f"Actualización de solicitud para {mascota.nombre}",
                 mensaje=(
-                    f"Tu solicitud de adopción para {mascota.nombre} fue rechazada.{motivo_txt}"
+                    f"Tu solicitud de adopción para {mascota.nombre} "
+                    f"fue rechazada.{motivo_txt}"
                 ),
                 tipo="adopcion_rechazada",
                 enlace="/mis-solicitudes"

@@ -64,7 +64,10 @@ def _normalizar_tipo_mascota(tipo: str) -> str:
     return limpio
 
 
-def _enriquecer_mascota(mascota: Mascota, mascotas_en_proceso: set = None) -> Mascota:
+def _enriquecer_mascota(
+    mascota: Mascota,
+    mascotas_en_proceso: set = None
+) -> Mascota:
     if mascota.refugio:
         mascota.nombre_refugio = mascota.refugio.nombre_refugio
         mascota.ciudad_refugio = mascota.refugio.ciudad
@@ -73,7 +76,8 @@ def _enriquecer_mascota(mascota: Mascota, mascotas_en_proceso: set = None) -> Ma
         mascota.ciudad_refugio = None
     if mascotas_en_proceso is not None:
         mascota.en_proceso = (
-            mascota.estado == "Disponible" and mascota.id in mascotas_en_proceso
+            mascota.estado == "Disponible"
+            and mascota.id in mascotas_en_proceso
         )
     else:
         mascota.en_proceso = False
@@ -201,7 +205,10 @@ def obtener_mascota(
         Adopcion.estado == "Pendiente"
     ).first() is not None
 
-    return _enriquecer_mascota(mascota, {mascota.id} if tiene_pendiente else set())
+    return _enriquecer_mascota(
+        mascota,
+        {mascota.id} if tiene_pendiente else set()
+    )
 
 
 # ==========================================

@@ -47,8 +47,7 @@ from ..rate_limiter import login_rate_limiter, password_reset_rate_limiter
 from ..email_service import (
     enviar_correo_recuperacion,
     obtener_frontend_url,
-    diagnosticar_smtp,
-    smtp_configurado
+    diagnosticar_smtp
 )
 from ..services_notificaciones import notificar_admins
 
@@ -74,7 +73,7 @@ def registrar(
 ):
     correo_normalizado = usuario.correo.strip().lower()
 
-    # Verificar si el correo ya existe en la base de datos (insensible a mayúsculas)
+    # Verificar si el correo ya existe (insensible a mayúsculas)
     usuario_existente = db.query(
         Usuario
     ).filter(
@@ -146,7 +145,7 @@ def registrar_refugio(
         nombre=datos.nombre_responsable.strip(),
         correo=correo_normalizado,
         password=password_hasheada,
-        rol="refugio"  # Seguridad: asignado por el servidor, nunca por petición
+        rol="refugio"  # Asignado por el servidor, nunca por petición
     )
 
     try:
@@ -170,8 +169,9 @@ def registrar_refugio(
             db=db,
             titulo="Nuevo refugio pendiente de aprobación",
             mensaje=(
-                f"El refugio '{nuevo_refugio.nombre_refugio}' ({nuevo_refugio.ciudad}) "
-                f"solicitó registro bajo la responsabilidad de {nuevo_refugio.nombre_responsable}."
+                f"El refugio '{nuevo_refugio.nombre_refugio}' "
+                f"({nuevo_refugio.ciudad}) solicitó registro bajo la "
+                f"responsabilidad de {nuevo_refugio.nombre_responsable}."
             ),
             tipo="refugio_pendiente",
             enlace="/admin"
@@ -436,7 +436,10 @@ def _obtener_token_valido(db: Session, token_plano: str) -> PasswordResetToken:
         db.commit()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El enlace de recuperación ha expirado. Por favor solicita uno nuevo."
+            detail=(
+                "El enlace de recuperación ha expirado. "
+                "Por favor solicita uno nuevo."
+            )
         )
 
     return registro
@@ -485,7 +488,10 @@ def solicitar_recuperacion_password(
         db.add(nuevo_token)
         db.commit()
 
-        enlace = f"{obtener_frontend_url()}/restablecer-password?token={token_plano}"
+        enlace = (
+            f"{obtener_frontend_url()}/restablecer-password"
+            f"?token={token_plano}"
+        )
         enviar_correo_recuperacion(
             destinatario=usuario.correo,
             nombre_usuario=usuario.nombre,
@@ -499,7 +505,8 @@ def solicitar_recuperacion_password(
     return {
         "mensaje": (
             "Si el correo electrónico se encuentra registrado en RefugiPet, "
-            "enviaremos un enlace seguro para restablecer tu contraseña (válido por 30 minutos)."
+            "enviaremos un enlace seguro para restablecer tu contraseña "
+            "(válido por 30 minutos)."
         )
     }
 
@@ -550,7 +557,10 @@ def restablecer_password(
     password_reset_rate_limiter.reset_attempts(clave_ip)
 
     return {
-        "mensaje": "Contraseña restablecida correctamente. Ya puedes iniciar sesión con tu nueva contraseña."
+        "mensaje": (
+            "Contraseña restablecida correctamente. Ya puedes iniciar sesión "
+            "con tu nueva contraseña."
+        )
     }
 
 
@@ -580,7 +590,7 @@ def estado_smtp(
     admin: Usuario = Depends(get_current_admin)
 ):
     """
-    Devuelve el estado de configuración SMTP sin revelar las credenciales reales.
+    Devuelve el estado de configuración SMTP sin revelar credenciales reales.
     Solo accesible por el administrador. Útil para verificar si el envío de
     correos está activo antes de la presentación.
     """

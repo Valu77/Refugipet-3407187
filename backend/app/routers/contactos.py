@@ -96,7 +96,10 @@ def crear_contacto(
     notificar_admins(
         db=db,
         titulo="Nuevo mensaje de contacto",
-        mensaje=f"{nombre_limpio} ({correo_normalizado}) escribió sobre: {asunto_limpio}",
+        mensaje=(
+            f"{nombre_limpio} ({correo_normalizado}) "
+            f"escribió sobre: {asunto_limpio}"
+        ),
         tipo="contacto_nuevo",
         enlace="/admin"
     )
@@ -120,7 +123,9 @@ def obtener_resumen_contactos(
     admin: Usuario = Depends(get_current_admin)
 ):
     total = db.query(Contacto).count()
-    archivados = db.query(Contacto).filter(Contacto.archivado == True).count()  # noqa: E712
+    archivados = db.query(Contacto).filter(
+        Contacto.archivado == True  # noqa: E712
+    ).count()
     activos = total - archivados
     sin_leer = db.query(Contacto).filter(
         Contacto.archivado == False,  # noqa: E712
@@ -156,8 +161,13 @@ def obtener_resumen_contactos(
 )
 def obtener_contactos(
     estado: Optional[str] = Query(None, description="Filtrar por estado"),
-    archivado: Optional[bool] = Query(None, description="Filtrar por estado archivado"),
-    q: Optional[str] = Query(None, description="Buscar por remitente, correo, asunto o contenido"),
+    archivado: Optional[bool] = Query(
+        None, description="Filtrar por estado archivado"
+    ),
+    q: Optional[str] = Query(
+        None,
+        description="Buscar por remitente, correo, asunto o contenido"
+    ),
     db: Session = Depends(get_db),
     admin: Usuario = Depends(get_current_admin)
 ):
@@ -174,7 +184,9 @@ def obtener_contactos(
                 detail="Filtro de estado inválido."
             )
         if estado_norm == "No leído":
-            query = query.filter(Contacto.estado.in_(["No leído", "Pendiente"]))
+            query = query.filter(
+                Contacto.estado.in_(["No leído", "Pendiente"])
+            )
         else:
             query = query.filter(Contacto.estado == estado_norm)
 
@@ -247,7 +259,10 @@ def actualizar_contacto(
         if not estado_norm:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Estado inválido. Debe ser: No leído (Pendiente), Leído o Respondido."
+                detail=(
+                    "Estado inválido. Debe ser: "
+                    "No leído (Pendiente), Leído o Respondido."
+                )
             )
         contacto.estado = estado_norm
         if estado_norm in ("Leído", "Respondido"):
@@ -289,8 +304,8 @@ def responder_contacto_correo(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
-                "El envío de correos electrónicos no está configurado en el servidor. "
-                "Verifica las variables SMTP en backend/.env."
+                "El envío de correos electrónicos no está configurado "
+                "en el servidor. Verifica las variables SMTP en backend/.env."
             )
         )
 

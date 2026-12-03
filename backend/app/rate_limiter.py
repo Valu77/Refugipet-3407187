@@ -21,7 +21,7 @@ class LoginRateLimiter:
         self.lockout_duration_seconds = lockout_duration_seconds
         self.window_duration_seconds = window_duration_seconds
         self._lock = threading.Lock()
-        # Clave -> (intentos_fallidos, marca_tiempo_primer_intento, bloqueado_hasta)
+        # Clave -> (intentos_fallidos, marca_primer_intento, bloqueado_hasta)
         self._attempts: Dict[str, Tuple[int, float, float]] = {}
 
     def check_rate_limit(self, key: str, tipo_entidad: str = "cuenta"):
@@ -40,10 +40,10 @@ class LoginRateLimiter:
                     raise HTTPException(
                         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                         detail=(
-                            "Demasiados intentos fallidos de inicio de sesión. "
-                            f"Por seguridad, el acceso a esta {tipo_entidad} "
-                            "está temporalmente bloqueado. "
-                            f"Por favor, inténtelo de nuevo en "
+                            "Demasiados intentos fallidos de inicio de "
+                            "sesión. Por seguridad, el acceso a esta "
+                            f"{tipo_entidad} está temporalmente bloqueado. "
+                            "Por favor, inténtelo de nuevo en "
                             f"{remaining_minutes} minuto(s)."
                         ),
                         headers={"Retry-After": str(remaining_seconds)}
@@ -59,8 +59,11 @@ class LoginRateLimiter:
                 self._attempts[key] = (1, now, 0.0)
             else:
                 count, first_time, locked_until = self._attempts[key]
-                # Si la ventana de tiempo expiró y no estaba bloqueado, reiniciar conteo
-                if now - first_time > self.window_duration_seconds and now >= locked_until:
+                # Si la ventana expiró y no estaba bloqueado, reiniciar conteo
+                if (
+                    now - first_time > self.window_duration_seconds
+                    and now >= locked_until
+                ):
                     self._attempts[key] = (1, now, 0.0)
                 else:
                     new_count = count + 1
@@ -86,7 +89,10 @@ class LoginRateLimiter:
         """
         keys_to_delete = []
         for k, (count, first_time, locked_until) in self._attempts.items():
-            if now > locked_until and (now - first_time > self.window_duration_seconds):
+            if (
+                now > locked_until
+                and (now - first_time > self.window_duration_seconds)
+            ):
                 keys_to_delete.append(k)
         for k in keys_to_delete:
             del self._attempts[k]
@@ -98,7 +104,7 @@ login_rate_limiter = LoginRateLimiter(
     window_duration_seconds=300
 )
 
-# Control de tasa para solicitudes de recuperación de contraseña (máx 5 en 15 min)
+# Control de tasa para recuperación de contraseña (máx 5 en 15 min)
 password_reset_rate_limiter = LoginRateLimiter(
     max_attempts=5,
     lockout_duration_seconds=900,
