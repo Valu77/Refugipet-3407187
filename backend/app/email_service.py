@@ -1,381 +1,267 @@
 
 """
-RefugiPet - Servicio de envío de correos electrónicos.
+RefugiPet - Servicio de correos electrónicos.
 
-Compatible con Brevo, Gmail y otros proveedores SMTP.
+En producción utiliza la API HTTPS de Brevo.
+En desarrollo puede utilizar SMTP.
+
 Incluye:
-- Correos HTML y texto plano.
-- Conexión SSL o STARTTLS.
-- Diagnóstico seguro de configuración.
-- Manejo de errores SMTP sin mostrar credenciales.
+- Recuperación de contraseñas.
+- Respuestas a mensajes de contacto.
+- Verificación de cambio de correo.
+- Diagnóstico de configuración.
 """
 
+import json
+import logging
 import os
 import smtplib
 import ssl
+import urllib.error
+import urllib.request
+
+from email.message import EmailMessage
 from html import escape
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from typing import Tuple
 
 
-# ==========================================================
-# CONFIGURACIÓN SMTP
-# ==========================================================
+logger = logging.getLogger(__name__)
+
+
+# ==========================================
+# CONFIGURACIÓN
+# ==========================================
+
+def _obtener_variable(nombre: str) -> str:
+    return (os.getenv(nombre) or "").strip()
+
 
 def smtp_configurado() -> bool:
-    """Comprueba que existan las credenciales SMTP mínimas."""
+    """
+    Indica si existe configuración de correo
+    por Brevo API o por SMTP.
+    """
 
-    host = (os.getenv("SMTP_HOST") or "").strip()
-    user = (os.getenv("SMTP_USER") or "").strip()
-    password = (os.getenv("SMTP_PASSWORD") or "").strip()
+    api_key = _obtener_variable("BREVO_API_KEY")
+    remitente = _obtener_variable("SMTP_FROM")
 
-    return bool(host and user and password)
+    if api_key:
+        return bool(remitente)
+
+    return all([
+        _obtener_variable("SMTP_HOST"),
+        _obtener_variable("SMTP_USER"),
+        _obtener_variable("SMTP_PASSWORD"),
+    ])
 
 
 def obtener_frontend_url() -> str:
-    """Devuelve la dirección del frontend."""
-
     return (
-        os.getenv("FRONTEND_URL") or "http://localhost:5173"
+        _obtener_variable("FRONTEND_URL")
+        or "http://localhost:5173"
     ).rstrip("/")
 
 
 def diagnosticar_smtp() -> dict:
-    """Diagnostica la configuración sin revelar credenciales."""
+    """
+    Devuelve la configuración general,
+    sin exponer contraseñas ni claves.
+    """
 
-    host = (os.getenv("SMTP_HOST") or "").strip()
-    port = (os.getenv("SMTP_PORT") or "587").strip()
-    user = (os.getenv("SMTP_USER") or "").strip()
-    password = (os.getenv("SMTP_PASSWORD") or "").strip()
-    remitente = (os.getenv("SMTP_FROM") or "").strip()
-
-    ssl_mode = (
-        os.getenv("SMTP_SSL") or "false"
-    ).strip().lower()
-
-    use_tls = (
-        os.getenv("SMTP_USE_TLS") or "true"
-    ).strip().lower()
+    api_key = _obtener_variable("BREVO_API_KEY")
 
     return {
         "smtp_configurado": smtp_configurado(),
-        "SMTP_HOST": bool(host),
-        "SMTP_PORT": port,
-        "SMTP_USER": bool(user),
-        "SMTP_PASSWORD": bool(password),
-        "SMTP_FROM": bool(remitente),
-        "SMTP_SSL": ssl_mode in {"1", "true", "yes", "si"},
-        "SMTP_USE_TLS": use_tls in {"1", "true", "yes", "si"},
+        "transporte": (
+            "brevo_api" if api_key else "smtp"
+        ),
+        "BREVO_API_KEY": bool(api_key),
+        "SMTP_HOST": bool(_obtener_variable("SMTP_HOST")),
+        "SMTP_PORT": (
+            _obtener_variable("SMTP_PORT") or "587"
+        ),
+        "SMTP_USER": bool(_obtener_variable("SMTP_USER")),
+        "SMTP_PASSWORD": bool(
+            _obtener_variable("SMTP_PASSWORD")
+        ),
+        "SMTP_FROM": bool(_obtener_variable("SMTP_FROM")),
+        "SMTP_SSL": (
+            _obtener_variable("SMTP_SSL").lower()
+            in {"1", "true", "yes", "si"}
+        ),
+        "SMTP_USE_TLS": (
+            (_obtener_variable("SMTP_USE_TLS") or "true").lower()
+            in {"1", "true", "yes", "si"}
+        ),
         "FRONTEND_URL": obtener_frontend_url(),
     }
 
 
-# ==========================================================
-# PLANTILLA HTML DEL CORREO
-# ==========================================================
+# ==========================================
+# ENVIAR POR BREVO API HTTPS
+# ==========================================
 
-_PLANTILLA_HTML = """
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-    <title>Recuperar contraseña - RefugiPet</title>
-</head>
-
-<body style="
-    margin:0;
-    padding:0;
-    background:#f0f4f8;
-    font-family:Arial,sans-serif;
-">
-
-<table width="100%" cellpadding="0" cellspacing="0"
-       style="padding:32px 0;background:#f0f4f8;">
-<tr>
-<td align="center">
-
-<table width="560" cellpadding="0" cellspacing="0"
-       style="
-         background:#ffffff;
-         border-radius:12px;
-         max-width:560px;
-         width:100%;
-       ">
-
-<tr>
-<td style="
-    background:#126aaf;
-    padding:30px;
-    text-align:center;
-">
-
-<h1 style="color:#ffffff;margin:0;">
-    🐾 RefugiPet
-</h1>
-
-<p style="color:#ffffff;">
-    Plataforma de adopción de mascotas
-</p>
-
-</td>
-</tr>
-
-<tr>
-<td style="padding:35px;">
-
-<h2 style="color:#17324d;">
-    Hola, {nombre_usuario}
-</h2>
-
-<p style="color:#4a5568;line-height:1.6;">
-    Recibimos una solicitud para restablecer
-    la contraseña de tu cuenta en RefugiPet.
-</p>
-
-<p style="color:#4a5568;line-height:1.6;">
-    Haz clic en el siguiente botón para
-    establecer una contraseña nueva.
-</p>
-
-<p style="color:#4a5568;">
-    Este enlace es de un solo uso y tiene
-    una duración de 30 minutos.
-</p>
-
-<div style="text-align:center;margin:32px 0;">
-
-<a href="{enlace_recuperacion}"
-   style="
-     background:#126aaf;
-     color:white;
-     padding:15px 28px;
-     border-radius:8px;
-     text-decoration:none;
-     font-weight:bold;
-     display:inline-block;
-   ">
-   Restablecer contraseña
-</a>
-
-</div>
-
-<p style="font-size:13px;color:#64748b;">
-    Si el botón no funciona, copia este enlace:
-</p>
-
-<p style="font-size:12px;word-break:break-all;">
-    <a href="{enlace_recuperacion}">
-        {enlace_recuperacion}
-    </a>
-</p>
-
-<div style="
-    background:#eef6ff;
-    padding:15px;
-    border-radius:8px;
-    margin-top:25px;
-">
-
-<p style="color:#31506b;font-size:13px;">
-    🔒 Si no solicitaste este cambio,
-    puedes ignorar este correo.
-    Tu contraseña no se modificará.
-</p>
-
-</div>
-
-</td>
-</tr>
-
-<tr>
-<td style="
-    background:#f8fafc;
-    text-align:center;
-    padding:20px;
-">
-
-<p style="color:#64748b;font-size:12px;">
-    RefugiPet - Plataforma de adopción responsable
-</p>
-
-<p style="color:#64748b;font-size:12px;">
-    Este es un correo automático.
-    Por favor, no respondas.
-</p>
-
-</td>
-</tr>
-
-</table>
-</td>
-</tr>
-</table>
-
-</body>
-</html>
-"""
-
-
-# ==========================================================
-# PLANTILLA HTML DE RESPUESTA A CONTACTO
-# ==========================================================
-
-_PLANTILLA_RESPUESTA_CONTACTO_HTML = """
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Respuesta de RefugiPet</title>
-</head>
-<body style="
-    margin:0;padding:0;background:#f0f4f8;font-family:Arial,sans-serif;
-">
-<table width="100%" cellpadding="0" cellspacing="0"
-       style="padding:32px 0;background:#f0f4f8;">
-<tr>
-<td align="center">
-<table width="560" cellpadding="0" cellspacing="0" style="
-    background:#ffffff;border-radius:12px;max-width:560px;width:100%;
-    overflow:hidden;
-">
-<tr>
-<td style="background:#0868b2;padding:28px 30px;text-align:center;">
-    <h1 style="color:#ffffff;margin:0;">🐾 RefugiPet</h1>
-    <p style="color:#e0f2fe;margin:6px 0 0;font-size:14px;">
-        Respuesta a tu mensaje de contacto
-    </p>
-</td>
-</tr>
-<tr>
-<td style="padding:32px;">
-    <h2 style="color:#17324d;margin-top:0;">Hola, {nombre_destinatario}</h2>
-    <p style="color:#4a5568;line-height:1.6;">
-        Gracias por comunicarte con <strong>RefugiPet</strong>.
-        Nuestro equipo ha revisado tu consulta:
-    </p>
-    <div style="
-        background:#f8fafc;border-left:4px solid #0868b2;
-        padding:12px 16px;border-radius:6px;margin:16px 0;
-    ">
-        <p style="
-            margin:0 0 4px;font-size:12px;color:#64748b;
-            text-transform:uppercase;font-weight:bold;
-        ">Asunto de tu consulta</p>
-        <p style="margin:0;color:#1e293b;font-weight:600;">
-            {asunto_original}
-        </p>
-    </div>
-    <div style="
-        background:#fffaf0;border:1px solid #fde68a;padding:18px;
-        border-radius:8px;margin:20px 0;
-    ">
-        <p style="
-            margin:0 0 8px;font-size:12px;color:#b45309;
-            text-transform:uppercase;font-weight:bold;
-        ">Respuesta del equipo RefugiPet</p>
-        <p style="
-            margin:0;color:#1f2937;line-height:1.65;white-space:pre-line;
-        ">{mensaje_respuesta}</p>
-    </div>
-    <p style="color:#4a5568;font-size:14px;line-height:1.6;">
-        Si necesitas más información, puedes escribirnos a
-        <strong>refugipet123@gmail.com</strong> o por WhatsApp al
-        <strong>3236648259</strong>.
-    </p>
-</td>
-</tr>
-<tr>
-<td style="
-    background:#f8fafc;text-align:center;padding:18px;
-    border-top:1px solid #e2e8f0;
-">
-    <p style="color:#64748b;font-size:12px;margin:0 0 4px;">
-        RefugiPet · Calle 72 # 10-34, Bogotá D. C., Colombia
-    </p>
-    <p style="color:#94a3b8;font-size:11px;margin:0;">
-        Plataforma de adopción responsable de perros y gatos
-    </p>
-</td>
-</tr>
-</table>
-</td>
-</tr>
-</table>
-</body>
-</html>
-"""
-
-
-# ==========================================================
-# TRANSPORTE SMTP COMPARTIDO
-# ==========================================================
-
-def _construir_y_enviar_smtp(
+def _enviar_por_brevo(
     destinatario: str,
     asunto: str,
     texto_plano: str,
     html: str,
-    reply_to: str = ""
+    reply_to: str = "",
 ) -> Tuple[bool, str]:
 
-    if not smtp_configurado():
-        return False, "SMTP no configurado correctamente"
+    api_key = _obtener_variable("BREVO_API_KEY")
+    remitente = _obtener_variable("SMTP_FROM")
 
-    host = (os.getenv("SMTP_HOST") or "").strip()
-    user = (os.getenv("SMTP_USER") or "").strip()
-    password = (os.getenv("SMTP_PASSWORD") or "").strip()
+    if not api_key or not remitente:
+        return (
+            False,
+            "Falta BREVO_API_KEY o SMTP_FROM",
+        )
 
-    remitente = (
-        os.getenv("SMTP_FROM") or user
-    ).strip()
+    datos = {
+        "sender": {
+            "name": "RefugiPet",
+            "email": remitente,
+        },
+        "to": [
+            {
+                "email": destinatario,
+            }
+        ],
+        "subject": asunto,
+        "htmlContent": html,
+        "textContent": texto_plano,
+    }
+
+    if reply_to:
+        datos["replyTo"] = {
+            "email": reply_to,
+        }
+
+    solicitud = urllib.request.Request(
+        url="https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(datos).encode("utf-8"),
+        headers={
+            "api-key": api_key,
+            "accept": "application/json",
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
 
     try:
-        port = int(os.getenv("SMTP_PORT", "587"))
+        with urllib.request.urlopen(
+            solicitud,
+            timeout=10,
+        ) as respuesta:
+
+            if 200 <= respuesta.status < 300:
+                return (
+                    True,
+                    "Correo aceptado por Brevo",
+                )
+
+            return (
+                False,
+                f"Brevo respondió HTTP {respuesta.status}",
+            )
+
+    except urllib.error.HTTPError as error:
+        logger.warning(
+            "Brevo rechazó un envío. HTTP %s",
+            error.code,
+        )
+
+        return (
+            False,
+            f"Brevo rechazó el envío. HTTP {error.code}",
+        )
+
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+    ):
+        logger.warning(
+            "No fue posible conectar con la API de Brevo"
+        )
+
+        return (
+            False,
+            "No se pudo conectar con la API de Brevo",
+        )
+
+
+# ==========================================
+# ENVIAR POR SMTP
+# ==========================================
+
+def _enviar_por_smtp(
+    destinatario: str,
+    asunto: str,
+    texto_plano: str,
+    html: str,
+    reply_to: str = "",
+) -> Tuple[bool, str]:
+
+    host = _obtener_variable("SMTP_HOST")
+    user = _obtener_variable("SMTP_USER")
+    password = _obtener_variable("SMTP_PASSWORD")
+
+    remitente = (
+        _obtener_variable("SMTP_FROM") or user
+    )
+
+    if not host or not user or not password:
+        return (
+            False,
+            "SMTP no configurado correctamente",
+        )
+
+    try:
+        puerto = int(
+            _obtener_variable("SMTP_PORT") or "587"
+        )
     except ValueError:
-        return False, "Puerto SMTP inválido"
+        return (
+            False,
+            "Puerto SMTP inválido",
+        )
 
-    use_ssl = (
-        os.getenv("SMTP_SSL", "false").strip().lower()
+    usar_ssl = (
+        _obtener_variable("SMTP_SSL").lower()
         in {"1", "true", "yes", "si"}
     )
 
-    use_tls = (
-        os.getenv("SMTP_USE_TLS", "true").strip().lower()
+    usar_tls = (
+        (_obtener_variable("SMTP_USE_TLS") or "true").lower()
         in {"1", "true", "yes", "si"}
     )
 
-    mensaje = MIMEMultipart("alternative")
+    mensaje = EmailMessage()
     mensaje["Subject"] = asunto
     mensaje["From"] = remitente
     mensaje["To"] = destinatario
+
     if reply_to:
         mensaje["Reply-To"] = reply_to
 
-    mensaje.attach(
-        MIMEText(texto_plano, "plain", "utf-8")
+    mensaje.set_content(texto_plano)
+
+    mensaje.add_alternative(
+        html,
+        subtype="html",
     )
 
-    mensaje.attach(
-        MIMEText(html, "html", "utf-8")
-    )
-
-    # ======================================================
-    # CONEXIÓN SMTP
-    # ======================================================
+    contexto = ssl.create_default_context()
 
     try:
-        contexto = ssl.create_default_context()
-
-        if use_ssl:
+        if usar_ssl:
             with smtplib.SMTP_SSL(
                 host,
-                port,
+                puerto,
                 context=contexto,
-                timeout=20
+                timeout=10,
             ) as servidor:
 
                 servidor.login(user, password)
@@ -384,128 +270,268 @@ def _construir_y_enviar_smtp(
         else:
             with smtplib.SMTP(
                 host,
-                port,
-                timeout=20
+                puerto,
+                timeout=10,
             ) as servidor:
 
                 servidor.ehlo()
 
-                if use_tls:
-                    if not servidor.has_extn("starttls"):
-                        return (
-                            False,
-                            "El servidor SMTP no admite STARTTLS"
-                        )
-
+                if usar_tls:
                     servidor.starttls(context=contexto)
                     servidor.ehlo()
 
                 servidor.login(user, password)
                 servidor.send_message(mensaje)
 
-        return True, "Correo enviado correctamente"
-
-    # ======================================================
-    # MANEJO DE ERRORES
-    # ======================================================
+        return (
+            True,
+            "Correo enviado correctamente",
+        )
 
     except smtplib.SMTPAuthenticationError as error:
-        detalle = (
-            error.smtp_error.decode(
-                "utf-8",
-                errors="replace"
-            )
-            if isinstance(error.smtp_error, bytes)
-            else str(error.smtp_error)
-        )
-
-        # Solo en diagnóstico local: el mensaje del servidor
-        # podría incluir datos de conexión o identificadores.
-        print(f"Diagnóstico SMTP: código {error.smtp_code}")
-        print(f"Motivo devuelto por el servidor: {detalle}")
-
         return (
             False,
-            f"Autenticación SMTP rechazada. Código: {error.smtp_code}"
+            f"Autenticación SMTP rechazada: {error.smtp_code}",
         )
 
-    except smtplib.SMTPConnectError as error:
+    except smtplib.SMTPException:
         return (
             False,
-            f"No fue posible conectar al servidor SMTP. "
-            f"Código: {error.smtp_code}"
-        )
-
-    except smtplib.SMTPRecipientsRefused:
-        return (
-            False,
-            "El servidor SMTP rechazó al destinatario"
-        )
-
-    except smtplib.SMTPSenderRefused as error:
-        return (
-            False,
-            f"El remitente fue rechazado. "
-            f"Código: {error.smtp_code}"
-        )
-
-    except smtplib.SMTPResponseException as error:
-        return (
-            False,
-            f"Error SMTP. Código: {error.smtp_code}"
+            "Error durante el envío SMTP",
         )
 
     except (TimeoutError, OSError):
         return (
             False,
-            "Error de conexión o tiempo de espera SMTP"
-        )
-
-    except Exception as error:
-        return (
-            False,
-            f"Error inesperado: {type(error).__name__}"
+            "Error de conexión o tiempo de espera SMTP",
         )
 
 
-# ==========================================================
-# ENVÍO DE CORREO DE RECUPERACIÓN
-# ==========================================================
+# ==========================================
+# TRANSPORTE COMPARTIDO
+# ==========================================
+
+def _construir_y_enviar_smtp(
+    destinatario: str,
+    asunto: str,
+    texto_plano: str,
+    html: str,
+    reply_to: str = "",
+) -> Tuple[bool, str]:
+
+    if _obtener_variable("BREVO_API_KEY"):
+        return _enviar_por_brevo(
+            destinatario=destinatario,
+            asunto=asunto,
+            texto_plano=texto_plano,
+            html=html,
+            reply_to=reply_to,
+        )
+
+    return _enviar_por_smtp(
+        destinatario=destinatario,
+        asunto=asunto,
+        texto_plano=texto_plano,
+        html=html,
+        reply_to=reply_to,
+    )
+
+
+# ==========================================
+# PLANTILLA GENERAL
+# ==========================================
+
+def _plantilla_correo(
+    titulo: str,
+    saludo: str,
+    contenido_html: str,
+) -> str:
+
+    return f"""
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport"
+              content="width=device-width, initial-scale=1">
+        <title>{escape(titulo)}</title>
+    </head>
+
+    <body style="
+        margin:0;
+        padding:30px 15px;
+        background:#f0f4f8;
+        font-family:Arial,sans-serif;
+    ">
+
+        <div style="
+            max-width:560px;
+            margin:auto;
+            background:white;
+            border-radius:12px;
+            overflow:hidden;
+        ">
+
+            <div style="
+                background:#126aaf;
+                padding:28px;
+                text-align:center;
+            ">
+
+                <h1 style="
+                    color:white;
+                    margin:0;
+                ">
+                    🐾 RefugiPet
+                </h1>
+
+                <p style="color:#e0f2fe;">
+                    Plataforma de adopción de mascotas
+                </p>
+
+            </div>
+
+            <div style="padding:30px;">
+
+                <h2 style="color:#17324d;">
+                    {escape(saludo)}
+                </h2>
+
+                {contenido_html}
+
+            </div>
+
+            <div style="
+                background:#f8fafc;
+                padding:18px;
+                text-align:center;
+            ">
+
+                <p style="
+                    color:#64748b;
+                    font-size:12px;
+                ">
+                    RefugiPet - Adopción responsable
+                </p>
+
+                <p style="
+                    color:#94a3b8;
+                    font-size:12px;
+                ">
+                    Este es un correo automático.
+                </p>
+
+            </div>
+
+        </div>
+
+    </body>
+    </html>
+    """
+
+
+def _boton_enlace(
+    texto: str,
+    enlace: str,
+) -> str:
+
+    enlace_seguro = escape(enlace, quote=True)
+
+    return f"""
+    <div style="
+        text-align:center;
+        margin:30px 0;
+    ">
+
+        <a href="{enlace_seguro}" style="
+            display:inline-block;
+            background:#126aaf;
+            color:white;
+            padding:15px 25px;
+            border-radius:8px;
+            text-decoration:none;
+            font-weight:bold;
+        ">
+            {escape(texto)}
+        </a>
+
+    </div>
+
+    <p style="
+        color:#64748b;
+        font-size:13px;
+    ">
+        Si el botón no funciona, abre este enlace:
+    </p>
+
+    <p style="
+        overflow-wrap:anywhere;
+        font-size:12px;
+    ">
+        <a href="{enlace_seguro}">
+            {enlace_seguro}
+        </a>
+    </p>
+    """
+
+
+# ==========================================
+# RECUPERACIÓN DE CONTRASEÑA
+# ==========================================
 
 def enviar_correo_recuperacion(
     destinatario: str,
     nombre_usuario: str,
-    enlace_recuperacion: str
+    enlace_recuperacion: str,
 ) -> Tuple[bool, str]:
 
-    texto_plano = f"""
-Hola, {nombre_usuario}.
-
-Recibimos una solicitud para recuperar
-tu contraseña de RefugiPet.
-
-Utiliza el siguiente enlace:
-
-{enlace_recuperacion}
-
-El enlace es válido durante 30 minutos
-y solo puede utilizarse una vez.
-
-Si no solicitaste este cambio,
-ignora este mensaje.
-
-Equipo RefugiPet
-"""
-
-    nombre_seguro = escape(nombre_usuario)
-    enlace_seguro = escape(
-        enlace_recuperacion,
-        quote=True
+    texto_plano = (
+        f"Hola, {nombre_usuario}.\n\n"
+        "Recibimos una solicitud para recuperar "
+        "tu contraseña de RefugiPet.\n\n"
+        "Utiliza el siguiente enlace:\n"
+        f"{enlace_recuperacion}\n\n"
+        "El enlace es válido durante 30 minutos "
+        "y solo puede utilizarse una vez.\n\n"
+        "Si no solicitaste este cambio, "
+        "puedes ignorar el mensaje.\n\n"
+        "Equipo RefugiPet"
     )
 
-    html = _PLANTILLA_HTML.format(
-        nombre_usuario=nombre_seguro,
-        enlace_recuperacion=enlace_seguro
+    contenido_html = f"""
+    <p style="color:#4a5568;line-height:1.6;">
+        Recibimos una solicitud para restablecer
+        la contraseña de tu cuenta.
+    </p>
+
+    <p style="color:#4a5568;">
+        Presiona el botón para crear una
+        contraseña nueva.
+    </p>
+
+    {_boton_enlace(
+        "Restablecer contraseña",
+        enlace_recuperacion
+    )}
+
+    <p style="
+        color:#64748b;
+        font-size:13px;
+    ">
+        El enlace es válido durante 30 minutos
+        y solo puede utilizarse una vez.
+    </p>
+
+    <p style="font-size:13px;color:#64748b;">
+        Si no solicitaste este cambio,
+        ignora el mensaje.
+    </p>
+    """
+
+    html = _plantilla_correo(
+        titulo="Recuperar contraseña - RefugiPet",
+        saludo=f"Hola, {nombre_usuario}",
+        contenido_html=contenido_html,
     )
 
     return _construir_y_enviar_smtp(
@@ -516,43 +542,82 @@ Equipo RefugiPet
     )
 
 
-# ==========================================================
-# ENVÍO DE RESPUESTA A MENSAJE DE CONTACTO
-# ==========================================================
+# ==========================================
+# RESPUESTA A MENSAJES DE CONTACTO
+# ==========================================
 
 def enviar_correo_respuesta_contacto(
     destinatario: str,
     nombre_destinatario: str,
     asunto_original: str,
     asunto_respuesta: str,
-    mensaje_respuesta: str
+    mensaje_respuesta: str,
 ) -> Tuple[bool, str]:
 
-    asunto_origen = (asunto_original or "").strip() or "Consulta general"
+    asunto_origen = (
+        asunto_original or ""
+    ).strip() or "Consulta general"
+
     asunto_limpio = (
         (asunto_respuesta or "").strip()
-        or f"Re: {asunto_original or 'Tu consulta en RefugiPet'}"
+        or f"Re: {asunto_origen}"
     )
 
-    texto_plano = f"""
-Hola, {nombre_destinatario}.
+    texto_plano = (
+        f"Hola, {nombre_destinatario}.\n\n"
+        "Gracias por comunicarte con RefugiPet.\n\n"
+        f"Sobre tu consulta: {asunto_origen}\n\n"
+        f"{mensaje_respuesta}\n\n"
+        "Equipo RefugiPet"
+    )
 
-Gracias por escribirnos a RefugiPet.
-En respuesta a tu consulta ("{asunto_origen}"):
+    respuesta_segura = escape(
+        mensaje_respuesta or ""
+    ).replace("\n", "<br>")
 
-{mensaje_respuesta}
+    contenido_html = f"""
+    <p style="
+        color:#4a5568;
+        line-height:1.6;
+    ">
+        Gracias por comunicarte con RefugiPet.
+        Nuestro equipo ha revisado tu consulta.
+    </p>
 
----
-Equipo RefugiPet
-Correo: refugipet123@gmail.com
-Teléfono / WhatsApp: 3236648259
-Calle 72 # 10-34, Bogotá D. C., Colombia
-"""
+    <div style="
+        background:#f8fafc;
+        padding:15px;
+        border-left:4px solid #126aaf;
+        border-radius:6px;
+    ">
 
-    html = _PLANTILLA_RESPUESTA_CONTACTO_HTML.format(
-        nombre_destinatario=escape(nombre_destinatario),
-        asunto_original=escape(asunto_origen),
-        mensaje_respuesta=escape(mensaje_respuesta),
+        <strong>Asunto:</strong>
+
+        <p>{escape(asunto_origen)}</p>
+
+    </div>
+
+    <div style="
+        background:#fffaf0;
+        padding:18px;
+        border:1px solid #fde68a;
+        border-radius:8px;
+        margin-top:20px;
+    ">
+
+        <strong>Respuesta de RefugiPet:</strong>
+
+        <p style="line-height:1.6;">
+            {respuesta_segura}
+        </p>
+
+    </div>
+    """
+
+    html = _plantilla_correo(
+        titulo="Respuesta de RefugiPet",
+        saludo=f"Hola, {nombre_destinatario}",
+        contenido_html=contenido_html,
     )
 
     return _construir_y_enviar_smtp(
@@ -560,78 +625,63 @@ Calle 72 # 10-34, Bogotá D. C., Colombia
         asunto=asunto_limpio,
         texto_plano=texto_plano,
         html=html,
-        reply_to="refugipet123@gmail.com",
+        reply_to=_obtener_variable("SMTP_FROM"),
     )
 
-# ==========================================================
-# VERIFICACIÓN DE CAMBIO DE CORREO - REFUGIPET
-# ==========================================================
+
+# ==========================================
+# VERIFICACIÓN DE CAMBIO DE CORREO
+# ==========================================
 
 def enviar_verificacion_cambio_correo(
     destinatario: str,
     nombre_usuario: str,
-    enlace_verificacion: str
+    enlace_verificacion: str,
 ) -> Tuple[bool, str]:
-
-    nombre_seguro = escape(nombre_usuario)
-    enlace_seguro = escape(enlace_verificacion, quote=True)
 
     texto_plano = (
         f"Hola, {nombre_usuario}.\n\n"
-        "Recibimos una solicitud para cambiar el correo "
-        "electrónico de tu cuenta RefugiPet.\n\n"
-        "Confirma tu nuevo correo desde este enlace:\n"
+        "Recibimos una solicitud para cambiar "
+        "el correo electrónico de RefugiPet.\n\n"
+        "Confirma tu nueva dirección aquí:\n"
         f"{enlace_verificacion}\n\n"
-        "El enlace tendrá una validez de 30 minutos.\n"
-        "Si no solicitaste este cambio, ignora el mensaje."
+        "El enlace caduca en 30 minutos.\n\n"
+        "Si no solicitaste este cambio, "
+        "ignora el mensaje."
     )
 
-    html = f"""
-    <div style="
-        font-family:Arial,sans-serif;
-        max-width:520px;
-        margin:auto;
-        padding:24px;
-        background:#ffffff;
-    ">
-        <h1 style="color:#0868b2;">🐾 RefugiPet</h1>
+    contenido_html = f"""
+    <p style="color:#4a5568;line-height:1.6;">
+        Recibimos una solicitud para cambiar
+        el correo electrónico de tu cuenta.
+    </p>
 
-        <h2>Verifica tu nuevo correo</h2>
+    <p>
+        Confirma tu nueva dirección con
+        el siguiente botón.
+    </p>
 
-        <p>Hola, {nombre_seguro}.</p>
+    {_boton_enlace(
+        "Verificar correo",
+        enlace_verificacion
+    )}
 
-        <p>
-            Recibimos una solicitud para cambiar
-            el correo electrónico de tu cuenta.
-        </p>
-
-        <p>
-            Para confirmar tu nueva dirección,
-            presiona el siguiente botón.
-        </p>
-
-        <a href="{enlace_seguro}" style="
-            display:inline-block;
-            background:#0868b2;
-            color:white;
-            padding:14px 22px;
-            border-radius:8px;
-            text-decoration:none;
-            font-weight:bold;
-        ">
-            Verificar correo
-        </a>
-
-        <p style="font-size:13px;color:#64748b;">
-            El enlace caduca en 30 minutos.
-            Si no solicitaste el cambio, ignora este mensaje.
-        </p>
-    </div>
+    <p style="font-size:13px;color:#64748b;">
+        El enlace caduca en 30 minutos.
+        Si no solicitaste este cambio,
+        ignora el mensaje.
+    </p>
     """
+
+    html = _plantilla_correo(
+        titulo="Verificar correo - RefugiPet",
+        saludo=f"Hola, {nombre_usuario}",
+        contenido_html=contenido_html,
+    )
 
     return _construir_y_enviar_smtp(
         destinatario=destinatario,
         asunto="RefugiPet - Verifica tu nuevo correo",
         texto_plano=texto_plano,
-        html=html
+        html=html,
     )
