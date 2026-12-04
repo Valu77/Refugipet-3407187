@@ -1,5 +1,6 @@
 
 import hashlib
+import logging
 import secrets
 
 from datetime import datetime, timedelta, timezone
@@ -13,12 +14,18 @@ from fastapi import (
     Request,
     status,
 )
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import func
 
 from ..database import get_db
-from ..models import Usuario, Refugio, PasswordResetToken
+
+from ..models import (
+    Usuario,
+    Refugio,
+    PasswordResetToken,
+)
 
 from ..schemas import (
     UsuarioRegistro,
@@ -58,6 +65,8 @@ from ..email_service import (
 from ..services_notificaciones import notificar_admins
 
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(
     prefix="/auth",
     tags=["Autenticación"],
@@ -79,13 +88,13 @@ def registrar(
 ):
     correo_normalizado = usuario.correo.strip().lower()
 
-    usuario_existente = db.query(Usuario).filter(
+    existente = db.query(Usuario).filter(
         func.lower(Usuario.correo) == correo_normalizado
     ).first()
 
-    if usuario_existente:
+    if existente:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail="El correo electrónico ya se encuentra registrado",
         )
 
@@ -104,7 +113,7 @@ def registrar(
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail="El correo electrónico ya se encuentra registrado",
         ) from error
 
@@ -126,13 +135,13 @@ def registrar_refugio(
 ):
     correo_normalizado = datos.correo.strip().lower()
 
-    usuario_existente = db.query(Usuario).filter(
+    existente = db.query(Usuario).filter(
         func.lower(Usuario.correo) == correo_normalizado
     ).first()
 
-    if usuario_existente:
+    if existente:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail="El correo electrónico ya se encuentra registrado",
         )
 
@@ -165,8 +174,8 @@ def registrar_refugio(
             titulo="Nuevo refugio pendiente de aprobación",
             mensaje=(
                 f"El refugio '{nuevo_refugio.nombre_refugio}' "
-                f"({nuevo_refugio.ciudad}) solicitó registro bajo la "
-                f"responsabilidad de {nuevo_refugio.nombre_responsable}."
+                f"({nuevo_refugio.ciudad}) solicitó registro bajo "
+                f"la responsabilidad de {nuevo_refugio.nombre_responsable}."
             ),
             tipo="refugio_pendiente",
             enlace="/admin",
@@ -176,12 +185,13 @@ def registrar_refugio(
         db.refresh(nuevo_refugio)
 
         nuevo_refugio.correo = nuevo_usuario.correo
+
         return nuevo_refugio
 
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail="El correo electrónico ya se encuentra registrado",
         ) from error
 
@@ -190,10 +200,10 @@ def registrar_refugio(
 # INICIO DE SESIÓN
 # ==========================================
 
-# Hash de prueba válido para evitar diferencias
-# evidentes entre usuarios existentes e inexistentes.
-_HASH_USUARIO_INEXISTENTE = hash_password(
-    "cuenta-inexistente-refugipet"
+# Hash válido para ejecutar una comprobación incluso
+# cuando el correo no existe.
+_HASH_PRUEBA = hash_password(
+    "refugipet-usuario-inexistente"
 )
 
 
@@ -217,16 +227,15 @@ def _validar_credenciales(
     clave_ip: str,
     clave_cuenta: str,
 ) -> Usuario:
+
     usuario = db.query(Usuario).filter(
         func.lower(Usuario.correo) == correo_normalizado
     ).first()
 
     if not usuario:
-        # Ejecutamos la verificación contra un hash
-        # válido aunque el usuario no exista.
         verify_password(
             datos.password,
-            _HASH_USUARIO_INEXISTENTE,
+            _HASH_PRUEBA,
         )
 
         _registrar_intento_fallido(
@@ -262,7 +271,7 @@ def _validar_estado_refugio(
 
     if refugio.estado == "pendiente":
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=403,
             detail=(
                 "Tu solicitud de registro como refugio está "
                 "pendiente de aprobación por el administrador general."
@@ -276,7 +285,7 @@ def _validar_estado_refugio(
         )
 
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=403,
             detail=(
                 "Tu solicitud de registro fue rechazada. "
                 f"Motivo: {motivo}"
@@ -300,31 +309,28 @@ def _validar_estado_refugio(
         )
 
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=403,
             detail=detalle,
         )
 
     if refugio.estado != "aprobado":
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Tu cuenta de refugio no cuenta "
-                "con autorización activa."
-            ),
+            status_code=403,
+            detail="Tu cuenta de refugio no cuenta con autorización activa.",
         )
 
 
 def _generar_token_usuario(usuario: Usuario):
-    payload_token = {
+    payload = {
         "id": usuario.id,
         "correo": usuario.correo,
         "rol": usuario.rol,
     }
 
     if usuario.rol == "refugio" and usuario.refugio:
-        payload_token["refugio_id"] = usuario.refugio.id
+        payload["refugio_id"] = usuario.refugio.id
 
-    return create_access_token(payload_token)
+    return create_access_token(payload)
 
 
 @router.post(
@@ -380,7 +386,7 @@ def login(
 
 
 # ==========================================
-# PERFIL ACTUAL
+# PERFIL DEL USUARIO
 # ==========================================
 
 @router.get(
@@ -392,10 +398,6 @@ def obtener_perfil_actual(
 ):
     return usuario
 
-
-# ==========================================
-# ACTUALIZAR PERFIL
-# ==========================================
 
 @router.put(
     "/perfil",
@@ -432,7 +434,7 @@ def cambiar_password_usuario(
         usuario.password,
     ):
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail="La contraseña actual es incorrecta.",
         )
 
@@ -461,6 +463,7 @@ def _obtener_token_valido(
     db: Session,
     token_plano: str,
 ) -> PasswordResetToken:
+
     token_hash = _hash_reset_token(
         token_plano.strip()
     )
@@ -471,7 +474,7 @@ def _obtener_token_valido(
 
     if not registro or registro.usado:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail=(
                 "El enlace de recuperación es inválido "
                 "o ya fue utilizado."
@@ -489,7 +492,7 @@ def _obtener_token_valido(
         db.commit()
 
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=400,
             detail=(
                 "El enlace de recuperación ha expirado. "
                 "Por favor solicita uno nuevo."
@@ -498,6 +501,10 @@ def _obtener_token_valido(
 
     return registro
 
+
+# ==========================================
+# SOLICITAR CORREO DE RECUPERACIÓN
+# ==========================================
 
 @router.post("/olvide-password")
 def solicitar_recuperacion_password(
@@ -571,15 +578,39 @@ def solicitar_recuperacion_password(
             f"?token={token_plano}"
         )
 
-        enviar_correo_recuperacion(
-            destinatario=usuario.correo,
-            nombre_usuario=usuario.nombre,
-            enlace_recuperacion=enlace,
-        )
+        # Enviar correo por Brevo API o SMTP,
+        # según la configuración de email_service.py.
+        #
+        # El resultado se registra sin mostrar
+        # claves ni enlaces privados.
+
+        try:
+            enviado, detalle_envio = enviar_correo_recuperacion(
+                destinatario=usuario.correo,
+                nombre_usuario=usuario.nombre,
+                enlace_recuperacion=enlace,
+            )
+
+            if enviado:
+                logger.info(
+                    "Brevo aceptó la solicitud de envío "
+                    "de recuperación de contraseña."
+                )
+            else:
+                logger.error(
+                    "Fallo de envio de recuperacion: %s",
+                    detalle_envio,
+                )
+
+        except Exception:
+            # El error se registra sin exponer el token.
+            logger.exception(
+                "Error inesperado durante el envio "
+                "de recuperacion de contraseña."
+            )
 
     else:
-        # Operación adicional para no revelar
-        # si el correo está registrado.
+        # No revelamos si una cuenta está registrada.
         _hash_reset_token(
             secrets.token_urlsafe(32)
         )
@@ -594,7 +625,7 @@ def solicitar_recuperacion_password(
 
 
 # ==========================================
-# VALIDAR TOKEN DE RECUPERACIÓN
+# VALIDAR ENLACE DE RECUPERACIÓN
 # ==========================================
 
 @router.get("/validar-token-reset")
@@ -647,7 +678,7 @@ def restablecer_password(
 
     if not usuario:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=404,
             detail="Usuario no encontrado",
         )
 
@@ -655,7 +686,7 @@ def restablecer_password(
         datos.nueva_password
     )
 
-    # Invalidar todos los tokens pendientes.
+    # Invalidar los tokens pendientes.
     db.query(PasswordResetToken).filter(
         PasswordResetToken.usuario_id == usuario.id,
         PasswordResetToken.usado.is_(False),
@@ -680,7 +711,7 @@ def restablecer_password(
 
 # ==========================================
 # LISTAR USUARIOS
-# SOLO ADMINISTRADOR
+# SOLO ADMINISTRADORES
 # ==========================================
 
 @router.get(
@@ -697,8 +728,8 @@ def listar_usuarios(
 
 
 # ==========================================
-# DIAGNÓSTICO SMTP
-# SOLO ADMINISTRADOR
+# DIAGNÓSTICO DEL CORREO
+# SOLO ADMINISTRADORES
 # ==========================================
 
 @router.get("/smtp-status")
@@ -706,7 +737,7 @@ def estado_smtp(
     admin: Usuario = Depends(get_current_admin),
 ):
     """
-    Devuelve el estado SMTP sin mostrar credenciales.
-    Solo es accesible para el administrador.
+    Muestra la configuración general de correo
+    sin revelar credenciales.
     """
     return diagnosticar_smtp()
