@@ -1,12 +1,11 @@
+
 import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .database import (
-    Base,
-    engine
-)
+from .database import Base, engine
 
 from . import models  # noqa: F401
 
@@ -44,17 +43,21 @@ app = FastAPI(
 
 # ==========================================
 # CORS
-# CONEXIÓN CON REACT
+# CONEXIÓN CON REACT Y VERCEL
 # ==========================================
 
 app.add_middleware(
     CORSMiddleware,
 
     allow_origins=[
+        # Frontend local de React / Vite
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:4173",
-        "http://127.0.0.1:4173"
+        "http://127.0.0.1:4173",
+
+        # Frontend publicado en Vercel
+        "https://refugipet.vercel.app"
     ],
 
     allow_credentials=True,
@@ -66,11 +69,19 @@ app.add_middleware(
 
 
 # ==========================================
-# ARCHIVOS ESTATICOS (IMAGENES DE MASCOTAS)
+# ARCHIVOS ESTÁTICOS
+# IMÁGENES ANTIGUAS DE MASCOTAS
 # ==========================================
 
-STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
-os.makedirs(os.path.join(STATIC_DIR, "mascotas"), exist_ok=True)
+STATIC_DIR = os.path.join(
+    os.path.dirname(__file__),
+    "static"
+)
+
+os.makedirs(
+    os.path.join(STATIC_DIR, "mascotas"),
+    exist_ok=True
+)
 
 app.mount(
     "/static",
@@ -87,12 +98,14 @@ app.mount(
 def inicio():
 
     return {
-        "mensaje": "🐾 API de RefugiPet funcionando correctamente"
+        "mensaje": (
+            "API de RefugiPet funcionando correctamente"
+        )
     }
 
 
 # ==========================================
-# RUTAS
+# RUTAS DE AUTENTICACIÓN
 # ==========================================
 
 app.include_router(
@@ -100,33 +113,70 @@ app.include_router(
     prefix="/api"
 )
 
+
+# ==========================================
+# RUTAS DE MASCOTAS
+# ==========================================
+
 app.include_router(
     mascotas.router,
     prefix="/api"
 )
+
+
+# ==========================================
+# RUTAS DE ADOPCIONES
+# ==========================================
+
 app.include_router(
     adopciones.router,
     prefix="/api"
 )
+
+
+# ==========================================
+# RUTAS DE CONTACTO
+# ==========================================
+
 app.include_router(
     contactos.router,
     prefix="/api"
 )
+
+
+# ==========================================
+# RUTAS DE REFUGIOS
+# ==========================================
 
 app.include_router(
     refugio.router,
     prefix="/api"
 )
 
+
+# ==========================================
+# RUTAS DE ADMINISTRACIÓN
+# ==========================================
+
 app.include_router(
     admin_refugios.router,
     prefix="/api"
 )
 
+
+# ==========================================
+# RUTAS DE FAVORITOS
+# ==========================================
+
 app.include_router(
     favoritos.router,
     prefix="/api"
 )
+
+
+# ==========================================
+# RUTAS DE NOTIFICACIONES
+# ==========================================
 
 app.include_router(
     notificaciones.router,
