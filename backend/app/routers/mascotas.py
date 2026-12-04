@@ -1,21 +1,22 @@
 
+import logging
 import os
-import uuid
+
+from pathlib import Path
+from typing import List
 
 from fastapi import (
     APIRouter,
     Depends,
+    File,
     HTTPException,
-    Request,
-    status,
     UploadFile,
-    File
+    status
 )
 
-from sqlalchemy.orm import Session
 from sqlalchemy import or_
-
-from typing import List
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..database import get_db
 from ..models import Mascota, Refugio, Adopcion
@@ -31,6 +32,14 @@ from ..dependencies import (
     get_current_admin_or_refugio
 )
 
+from ..services_cloudinary import subir_imagen_cloudinary
+
+
+# ==========================================
+# CONFIGURACIÓN
+# ==========================================
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/mascotas",
@@ -45,15 +54,26 @@ STATIC_MASCOTAS_DIR = os.path.join(
 
 MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 
+TIPOS_MASCOTA_PERMITIDOS = {
+    "Perro",
+    "Gato"
+}
+
+EXTENSIONES_PERMITIDAS = {
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".webp",
+    ".gif"
+}
+
 
 # ==========================================
-# VALIDACIONES DE MASCOTAS
+# VALIDACIONES
 # ==========================================
-
-TIPOS_MASCOTA_PERMITIDOS = {"Perro", "Gato"}
-
 
 def _normalizar_tamano(valor: str) -> str:
+
     limpio = valor.strip()
 
     if limpio.lower() == "pequeno":
@@ -63,16 +83,24 @@ def _normalizar_tamano(valor: str) -> str:
 
 
 def _normalizar_tipo_mascota(tipo: str) -> str:
+
     limpio = tipo.strip().capitalize()
 
     if limpio not in TIPOS_MASCOTA_PERMITIDOS:
         raise HTTPException(
-            status_code=400,
-            detail="Solo se permiten mascotas de tipo Perro o Gato."
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Solo se permiten mascotas "
+                "de tipo Perro o Gato."
+            )
         )
 
     return limpio
 
+
+# ==========================================
+# ENRIQUECER DATOS DE MASCOTA
+# ==========================================
 
 def _enriquecer_mascota(
     mascota: Mascota,
@@ -80,26 +108,37 @@ def _enriquecer_mascota(
 ) -> Mascota:
 
     if mascota.refugio:
-        mascota.nombre_refugio = mascota.refugio.nombre_refugio
-        mascota.ciudad_refugio = mascota.refugio.ciudad
+
+        mascota.nombre_refugio = (
+            mascota.refugio.nombre_refugio
+        )
+
+        mascota.ciudad_refugio = (
+            mascota.refugio.ciudad
+        )
+
     else:
+
         mascota.nombre_refugio = None
         mascota.ciudad_refugio = None
 
     if mascotas_en_proceso is not None:
+
         mascota.en_proceso = (
             mascota.estado == "Disponible"
             and mascota.id in mascotas_en_proceso
         )
+
     else:
+
         mascota.en_proceso = False
 
     return mascota
 
 
 # ==========================================
-# SUBIR IMAGEN DE MASCOTA
-# ADMIN O REFUGIO APROBADO
+# SUBIR IMAGEN A CLOUDINARY
+# SOLO ADMIN O REFUGIO APROBADO
 # ==========================================
 
 @router.post(
@@ -107,100 +146,105 @@ def _enriquecer_mascota(
     status_code=status.HTTP_201_CREATED
 )
 async def subir_imagen(
-    request: Request,
     archivo: UploadFile = File(...),
     usuario=Depends(get_current_admin_or_refugio)
 ):
 
-    extensiones_permitidas = [
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".gif"
-    ]
-
     nombre_original = archivo.filename or ""
-    extension = os.path.splitext(nombre_original)[1].lower()
 
-    if extension not in extensiones_permitidas:
+    extension = Path(nombre_original).suffix.lower()
+
+    # Validar extensión
+    if extension not in EXTENSIONES_PERMITIDAS:
+
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 "Solo se permiten imágenes "
-                "(jpg, jpeg, png, webp, gif)"
+                "JPG, JPEG, PNG, WEBP y GIF."
             )
         )
 
-    # Leer como máximo 5 MB + 1 byte para detectar
-    # archivos que superen el límite sin cargarlos completos.
-    contenido = await archivo.read(MAX_IMAGE_SIZE_BYTES + 1)
+    # Leer máximo 5 MB + 1 byte
+    contenido = await archivo.read(
+        MAX_IMAGE_SIZE_BYTES + 1
+    )
 
-    if len(contenido) == 0:
+    if not contenido:
+
         raise HTTPException(
-            status_code=400,
-            detail="El archivo de imagen está vacío"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El archivo de imagen está vacío."
         )
 
     if len(contenido) > MAX_IMAGE_SIZE_BYTES:
+
         raise HTTPException(
-            status_code=400,
-            detail="La imagen supera el tamaño máximo permitido de 5 MB"
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=(
+                "La imagen supera el tamaño "
+                "máximo permitido de 5 MB."
+            )
         )
-
-    # Verificar que el contenido corresponda
-    # a una imagen del tipo indicado.
-    import io
-    from PIL import Image, UnidentifiedImageError
-
-    formatos = {
-        ".jpg": "JPEG",
-        ".jpeg": "JPEG",
-        ".png": "PNG",
-        ".webp": "WEBP",
-        ".gif": "GIF"
-    }
 
     try:
-        with Image.open(io.BytesIO(contenido)) as imagen:
-            imagen.verify()
 
-            if imagen.format != formatos[extension]:
-                raise HTTPException(
-                    status_code=400,
-                    detail="El contenido no coincide con el formato de imagen."
-                )
+        # Enviar fotografía a Cloudinary.
+        # La validación real de imagen se
+        # realiza en services_cloudinary.py.
 
-    except (UnidentifiedImageError, OSError, ValueError):
-        raise HTTPException(
-            status_code=400,
-            detail="El archivo enviado no es una imagen válida."
+        url_imagen = await run_in_threadpool(
+            subir_imagen_cloudinary,
+            contenido,
+            extension
         )
 
-    nombre_archivo = f"{uuid.uuid4()}{extension}"
+        if not url_imagen:
+            raise RuntimeError(
+                "Cloudinary no devolvió una URL."
+            )
 
-    os.makedirs(
-        STATIC_MASCOTAS_DIR,
-        exist_ok=True
-    )
+        logger.info(
+            "Imagen de mascota subida correctamente."
+        )
 
-    ruta_completa = os.path.join(
-        STATIC_MASCOTAS_DIR,
-        nombre_archivo
-    )
+        return {
+            "url": url_imagen
+        }
 
-    with open(ruta_completa, "wb") as f:
-        f.write(contenido)
+    except ValueError as error:
 
-    base_url = str(request.base_url).rstrip("/")
+        # Errores de validación:
+        # tipo, tamaño o contenido del archivo.
 
-    url_imagen = (
-        f"{base_url}/static/mascotas/{nombre_archivo}"
-    )
+        logger.warning(
+            "Imagen rechazada por validación: %s",
+            type(error).__name__
+        )
 
-    return {
-        "url": url_imagen
-    }
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error)
+        ) from error
+
+    except Exception as error:
+
+        # Diagnóstico seguro.
+        # Solo registra el tipo de error,
+        # sin imprimir API Keys ni secretos.
+
+        logger.error(
+            "ERROR CLOUDINARY - Tipo: %s",
+            type(error).__name__
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "No fue posible subir la imagen a Cloudinary. "
+                "Revisa la terminal del backend."
+            )
+        ) from error
 
 
 # ==========================================
@@ -273,8 +317,9 @@ def obtener_mascota(
     ).first()
 
     if not mascota:
+
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Mascota no encontrada"
         )
 
@@ -353,8 +398,9 @@ def actualizar_mascota(
     ).first()
 
     if not mascota:
+
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Mascota no encontrada"
         )
 
@@ -365,15 +411,26 @@ def actualizar_mascota(
     for campo, valor in datos_actualizados.items():
 
         if campo == "tipo" and isinstance(valor, str):
-            if valor.strip().lower() != (mascota.tipo or "").lower():
-                valor = _normalizar_tipo_mascota(valor)
+
+            if (
+                valor.strip().lower()
+                != (mascota.tipo or "").lower()
+            ):
+
+                valor = _normalizar_tipo_mascota(
+                    valor
+                )
+
             else:
+
                 valor = mascota.tipo
 
         elif campo == "tamaño" and isinstance(valor, str):
+
             valor = _normalizar_tamano(valor)
 
         elif isinstance(valor, str):
+
             valor = valor.strip()
 
         setattr(
@@ -389,7 +446,7 @@ def actualizar_mascota(
 
 
 # ==========================================
-# ELIMINAR MASCOTA
+# ELIMINAR O RETIRAR MASCOTA
 # SOLO ADMINISTRADOR
 # ==========================================
 
@@ -407,8 +464,9 @@ def eliminar_mascota(
     ).first()
 
     if not mascota:
+
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Mascota no encontrada"
         )
 
@@ -421,6 +479,7 @@ def eliminar_mascota(
     if tiene_solicitudes:
 
         mascota.estado = "Retirada"
+
         db.commit()
 
         return {
