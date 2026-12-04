@@ -1,6 +1,9 @@
+
 import hashlib
 import secrets
+
 from datetime import datetime, timedelta, timezone
+from typing import List
 
 from fastapi import (
     APIRouter,
@@ -8,13 +11,11 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
-    status
+    status,
 )
-
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import func
-from sqlalchemy.exc import IntegrityError
-from typing import List
 
 from ..database import get_db
 from ..models import Usuario, Refugio, PasswordResetToken
@@ -29,123 +30,117 @@ from ..schemas import (
     RefugioRegistro,
     RefugioRespuesta,
     Login,
-    Token
+    Token,
 )
 
 from ..security import (
     hash_password,
     verify_password,
-    create_access_token
+    create_access_token,
 )
 
 from ..dependencies import (
     get_current_user,
-    get_current_admin
+    get_current_admin,
 )
 
-from ..rate_limiter import login_rate_limiter, password_reset_rate_limiter
+from ..rate_limiter import (
+    login_rate_limiter,
+    password_reset_rate_limiter,
+)
+
 from ..email_service import (
     enviar_correo_recuperacion,
     obtener_frontend_url,
-    diagnosticar_smtp
+    diagnosticar_smtp,
 )
+
 from ..services_notificaciones import notificar_admins
 
 
 router = APIRouter(
     prefix="/auth",
-    tags=["Autenticación"]
+    tags=["Autenticación"],
 )
 
 
 # ==========================================
-# REGISTRO
+# REGISTRO DE USUARIOS
 # ==========================================
 
 @router.post(
     "/registrar",
     response_model=UsuarioRespuesta,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
 )
 def registrar(
     usuario: UsuarioRegistro,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     correo_normalizado = usuario.correo.strip().lower()
 
-    # Verificar si el correo ya existe (insensible a mayúsculas)
-    usuario_existente = db.query(
-        Usuario
-    ).filter(
+    usuario_existente = db.query(Usuario).filter(
         func.lower(Usuario.correo) == correo_normalizado
     ).first()
 
     if usuario_existente:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El correo electrónico ya se encuentra registrado"
+            detail="El correo electrónico ya se encuentra registrado",
         )
-
-    # Hash seguro con Argon2id y salt único
-    password_hasheada = hash_password(usuario.password)
 
     nuevo_usuario = Usuario(
         nombre=usuario.nombre.strip(),
         correo=correo_normalizado,
-        password=password_hasheada,
-        rol="usuario"
+        password=hash_password(usuario.password),
+        rol="usuario",
     )
 
     try:
         db.add(nuevo_usuario)
         db.commit()
         db.refresh(nuevo_usuario)
-    except IntegrityError:
+
+    except IntegrityError as error:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El correo electrónico ya se encuentra registrado"
-        )
+            detail="El correo electrónico ya se encuentra registrado",
+        ) from error
 
     return nuevo_usuario
 
 
 # ==========================================
-# REGISTRO DE REFUGIO
+# REGISTRO DE REFUGIOS
 # ==========================================
 
 @router.post(
     "/registrar-refugio",
     response_model=RefugioRespuesta,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
 )
 def registrar_refugio(
     datos: RefugioRegistro,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     correo_normalizado = datos.correo.strip().lower()
 
-    # Verificar si el correo ya existe
-    usuario_existente = db.query(
-        Usuario
-    ).filter(
+    usuario_existente = db.query(Usuario).filter(
         func.lower(Usuario.correo) == correo_normalizado
     ).first()
 
     if usuario_existente:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El correo electrónico ya se encuentra registrado"
+            detail="El correo electrónico ya se encuentra registrado",
         )
-
-    # Hash seguro con Argon2id
-    password_hasheada = hash_password(datos.password)
 
     nuevo_usuario = Usuario(
         nombre=datos.nombre_responsable.strip(),
         correo=correo_normalizado,
-        password=password_hasheada,
-        rol="refugio"  # Asignado por el servidor, nunca por petición
+        password=hash_password(datos.password),
+        rol="refugio",
     )
 
     try:
@@ -159,7 +154,7 @@ def registrar_refugio(
             telefono=datos.telefono.strip(),
             ciudad=datos.ciudad.strip(),
             direccion=datos.direccion.strip(),
-            estado="pendiente"  # Por defecto siempre pendiente de aprobación
+            estado="pendiente",
         )
 
         db.add(nuevo_refugio)
@@ -174,73 +169,87 @@ def registrar_refugio(
                 f"responsabilidad de {nuevo_refugio.nombre_responsable}."
             ),
             tipo="refugio_pendiente",
-            enlace="/admin"
+            enlace="/admin",
         )
 
         db.commit()
         db.refresh(nuevo_refugio)
 
-        # Inyectar correo para el response_model
         nuevo_refugio.correo = nuevo_usuario.correo
         return nuevo_refugio
 
-    except IntegrityError:
+    except IntegrityError as error:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El correo electrónico ya se encuentra registrado"
-        )
+            detail="El correo electrónico ya se encuentra registrado",
+        ) from error
 
 
 # ==========================================
-# LOGIN
+# INICIO DE SESIÓN
 # ==========================================
 
+# Hash de prueba válido para evitar diferencias
+# evidentes entre usuarios existentes e inexistentes.
+_HASH_USUARIO_INEXISTENTE = hash_password(
+    "cuenta-inexistente-refugipet"
+)
 
-# ==========================================
-# LOGIN
-# ==========================================
 
-def _registrar_intento_fallido(clave_ip, clave_cuenta):
+def _registrar_intento_fallido(
+    clave_ip: str,
+    clave_cuenta: str,
+):
     login_rate_limiter.record_failed_attempt(clave_ip)
     login_rate_limiter.record_failed_attempt(clave_cuenta)
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Correo o contraseña incorrectos"
+        detail="Correo o contraseña incorrectos",
     )
 
 
 def _validar_credenciales(
-    datos, correo_normalizado, db, clave_ip, clave_cuenta
-):
-    usuario = db.query(
-        Usuario
-    ).filter(
+    datos: Login,
+    correo_normalizado: str,
+    db: Session,
+    clave_ip: str,
+    clave_cuenta: str,
+) -> Usuario:
+    usuario = db.query(Usuario).filter(
         func.lower(Usuario.correo) == correo_normalizado
     ).first()
 
     if not usuario:
-        login_rate_limiter.record_failed_attempt(clave_ip)
-        login_rate_limiter.record_failed_attempt(clave_cuenta)
-
+        # Ejecutamos la verificación contra un hash
+        # válido aunque el usuario no exista.
         verify_password(
             datos.password,
-            "$argon2id$v=19$m=65536,t=3,p=4$dummy$dummy"
+            _HASH_USUARIO_INEXISTENTE,
         )
 
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Correo o contraseña incorrectos"
+        _registrar_intento_fallido(
+            clave_ip,
+            clave_cuenta,
         )
 
-    if not verify_password(datos.password, usuario.password):
-        _registrar_intento_fallido(clave_ip, clave_cuenta)
+    if not verify_password(
+        datos.password,
+        usuario.password,
+    ):
+        _registrar_intento_fallido(
+            clave_ip,
+            clave_cuenta,
+        )
 
     return usuario
 
 
-def _validar_estado_refugio(usuario, db):
+def _validar_estado_refugio(
+    usuario: Usuario,
+    db: Session,
+):
     if usuario.rol != "refugio":
         return
 
@@ -257,7 +266,7 @@ def _validar_estado_refugio(usuario, db):
             detail=(
                 "Tu solicitud de registro como refugio está "
                 "pendiente de aprobación por el administrador general."
-            )
+            ),
         )
 
     if refugio.estado == "rechazado":
@@ -268,11 +277,18 @@ def _validar_estado_refugio(usuario, db):
 
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Tu solicitud de registro fue rechazada. Motivo: {motivo}"
+            detail=(
+                "Tu solicitud de registro fue rechazada. "
+                f"Motivo: {motivo}"
+            ),
         )
 
     if refugio.estado == "suspendido":
-        motivo = getattr(refugio, "motivo_suspension", None)
+        motivo = getattr(
+            refugio,
+            "motivo_suspension",
+            None,
+        )
 
         detalle = (
             f"Este refugio se encuentra suspendido. Motivo: {motivo}"
@@ -285,21 +301,24 @@ def _validar_estado_refugio(usuario, db):
 
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=detalle
+            detail=detalle,
         )
 
     if refugio.estado != "aprobado":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tu cuenta de refugio no cuenta con autorización activa."
+            detail=(
+                "Tu cuenta de refugio no cuenta "
+                "con autorización activa."
+            ),
         )
 
 
-def _generar_token_usuario(usuario):
+def _generar_token_usuario(usuario: Usuario):
     payload_token = {
         "id": usuario.id,
         "correo": usuario.correo,
-        "rol": usuario.rol
+        "rol": usuario.rol,
     }
 
     if usuario.rol == "refugio" and usuario.refugio:
@@ -310,12 +329,12 @@ def _generar_token_usuario(usuario):
 
 @router.post(
     "/login",
-    response_model=Token
+    response_model=Token,
 )
 def login(
     datos: Login,
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     correo_normalizado = datos.correo.strip().lower()
 
@@ -328,15 +347,22 @@ def login(
     clave_ip = f"ip:{ip_cliente}"
     clave_cuenta = f"email:{correo_normalizado}"
 
-    login_rate_limiter.check_rate_limit(clave_ip, "dirección IP")
-    login_rate_limiter.check_rate_limit(clave_cuenta, "cuenta")
+    login_rate_limiter.check_rate_limit(
+        clave_ip,
+        "dirección IP",
+    )
+
+    login_rate_limiter.check_rate_limit(
+        clave_cuenta,
+        "cuenta",
+    )
 
     usuario = _validar_credenciales(
         datos,
         correo_normalizado,
         db,
         clave_ip,
-        clave_cuenta
+        clave_cuenta,
     )
 
     _validar_estado_refugio(usuario, db)
@@ -349,56 +375,71 @@ def login(
     return {
         "access_token": token,
         "token_type": "bearer",
-        "usuario": usuario
+        "usuario": usuario,
     }
 
 
 # ==========================================
-# PERFIL ACTUAL (VERIFICACIÓN DE SESIÓN)
+# PERFIL ACTUAL
 # ==========================================
 
 @router.get(
     "/me",
-    response_model=UsuarioRespuesta
+    response_model=UsuarioRespuesta,
 )
 def obtener_perfil_actual(
-    usuario: Usuario = Depends(get_current_user)
+    usuario: Usuario = Depends(get_current_user),
 ):
     return usuario
 
 
+# ==========================================
+# ACTUALIZAR PERFIL
+# ==========================================
+
 @router.put(
     "/perfil",
-    response_model=UsuarioRespuesta
+    response_model=UsuarioRespuesta,
 )
 def actualizar_perfil_usuario(
     datos: UsuarioActualizarPerfil,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user)
+    usuario: Usuario = Depends(get_current_user),
 ):
     usuario.nombre = datos.nombre.strip()
+
     if usuario.rol == "refugio" and usuario.refugio:
         usuario.refugio.nombre_responsable = usuario.nombre
+
     db.commit()
     db.refresh(usuario)
+
     return usuario
 
 
-@router.put(
-    "/cambiar-password"
-)
+# ==========================================
+# CAMBIAR CONTRASEÑA
+# ==========================================
+
+@router.put("/cambiar-password")
 def cambiar_password_usuario(
     datos: UsuarioCambiarPassword,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user)
+    usuario: Usuario = Depends(get_current_user),
 ):
-    if not verify_password(datos.password_actual, usuario.password):
+    if not verify_password(
+        datos.password_actual,
+        usuario.password,
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La contraseña actual es incorrecta."
+            detail="La contraseña actual es incorrecta.",
         )
 
-    usuario.password = hash_password(datos.nueva_password)
+    usuario.password = hash_password(
+        datos.nueva_password
+    )
+
     db.commit()
 
     return {
@@ -411,11 +452,19 @@ def cambiar_password_usuario(
 # ==========================================
 
 def _hash_reset_token(token_plano: str) -> str:
-    return hashlib.sha256(token_plano.encode("utf-8")).hexdigest()
+    return hashlib.sha256(
+        token_plano.encode("utf-8")
+    ).hexdigest()
 
 
-def _obtener_token_valido(db: Session, token_plano: str) -> PasswordResetToken:
-    token_hash = _hash_reset_token(token_plano.strip())
+def _obtener_token_valido(
+    db: Session,
+    token_plano: str,
+) -> PasswordResetToken:
+    token_hash = _hash_reset_token(
+        token_plano.strip()
+    )
+
     registro = db.query(PasswordResetToken).filter(
         PasswordResetToken.token_hash == token_hash
     ).first()
@@ -423,68 +472,97 @@ def _obtener_token_valido(db: Session, token_plano: str) -> PasswordResetToken:
     if not registro or registro.usado:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El enlace de recuperación es inválido o ya fue utilizado."
+            detail=(
+                "El enlace de recuperación es inválido "
+                "o ya fue utilizado."
+            ),
         )
 
     ahora = datetime.now(timezone.utc)
     expira = registro.expira_en
+
     if expira.tzinfo is None:
         expira = expira.replace(tzinfo=timezone.utc)
 
     if ahora >= expira:
         registro.usado = True
         db.commit()
+
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 "El enlace de recuperación ha expirado. "
                 "Por favor solicita uno nuevo."
-            )
+            ),
         )
 
     return registro
 
 
-@router.post(
-    "/olvide-password"
-)
+@router.post("/olvide-password")
 def solicitar_recuperacion_password(
     datos: OlvidePasswordSolicitud,
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     correo_normalizado = datos.correo.strip().lower()
-    ip_cliente = request.client.host if request.client else "desconocida"
+
+    ip_cliente = (
+        request.client.host
+        if request.client
+        else "desconocida"
+    )
 
     clave_ip = f"reset_ip:{ip_cliente}"
     clave_correo = f"reset_email:{correo_normalizado}"
 
-    password_reset_rate_limiter.check_rate_limit(clave_ip, "dirección IP")
-    password_reset_rate_limiter.check_rate_limit(clave_correo, "cuenta")
-    password_reset_rate_limiter.record_failed_attempt(clave_ip)
-    password_reset_rate_limiter.record_failed_attempt(clave_correo)
+    password_reset_rate_limiter.check_rate_limit(
+        clave_ip,
+        "dirección IP",
+    )
+
+    password_reset_rate_limiter.check_rate_limit(
+        clave_correo,
+        "cuenta",
+    )
+
+    password_reset_rate_limiter.record_failed_attempt(
+        clave_ip
+    )
+
+    password_reset_rate_limiter.record_failed_attempt(
+        clave_correo
+    )
 
     usuario = db.query(Usuario).filter(
         func.lower(Usuario.correo) == correo_normalizado
     ).first()
 
     if usuario:
-        # Invalidar tokens previos activos del usuario
+        # Invalidar enlaces de recuperación anteriores.
         db.query(PasswordResetToken).filter(
             PasswordResetToken.usuario_id == usuario.id,
-            PasswordResetToken.usado == False  # noqa: E712
-        ).update({"usado": True})
+            PasswordResetToken.usado.is_(False),
+        ).update(
+            {"usado": True},
+            synchronize_session=False,
+        )
 
         token_plano = secrets.token_urlsafe(32)
         token_hash = _hash_reset_token(token_plano)
-        expira_en = datetime.now(timezone.utc) + timedelta(minutes=30)
+
+        expira_en = (
+            datetime.now(timezone.utc)
+            + timedelta(minutes=30)
+        )
 
         nuevo_token = PasswordResetToken(
             usuario_id=usuario.id,
             token_hash=token_hash,
             expira_en=expira_en,
-            usado=False
+            usado=False,
         )
+
         db.add(nuevo_token)
         db.commit()
 
@@ -492,49 +570,76 @@ def solicitar_recuperacion_password(
             f"{obtener_frontend_url()}/restablecer-password"
             f"?token={token_plano}"
         )
+
         enviar_correo_recuperacion(
             destinatario=usuario.correo,
             nombre_usuario=usuario.nombre,
-            enlace_recuperacion=enlace
+            enlace_recuperacion=enlace,
         )
-    else:
-        # Trabajo de tiempo similar para evitar enumeración de usuarios
-        _hash_reset_token(secrets.token_urlsafe(32))
 
-    # Respuesta siempre neutra sin revelar si el correo existe
+    else:
+        # Operación adicional para no revelar
+        # si el correo está registrado.
+        _hash_reset_token(
+            secrets.token_urlsafe(32)
+        )
+
     return {
         "mensaje": (
-            "Si el correo electrónico se encuentra registrado en RefugiPet, "
-            "enviaremos un enlace seguro para restablecer tu contraseña "
-            "(válido por 30 minutos)."
+            "Si el correo electrónico se encuentra registrado "
+            "en RefugiPet, enviaremos un enlace seguro para "
+            "restablecer tu contraseña (válido por 30 minutos)."
         )
     }
 
 
-@router.get(
-    "/validar-token-reset"
-)
+# ==========================================
+# VALIDAR TOKEN DE RECUPERACIÓN
+# ==========================================
+
+@router.get("/validar-token-reset")
 def validar_token_recuperacion(
-    token: str = Query(..., min_length=16, max_length=256),
-    db: Session = Depends(get_db)
+    token: str = Query(
+        ...,
+        min_length=16,
+        max_length=256,
+    ),
+    db: Session = Depends(get_db),
 ):
     _obtener_token_valido(db, token)
-    return {"valido": True}
+
+    return {
+        "valido": True
+    }
 
 
-@router.post(
-    "/restablecer-password"
-)
+# ==========================================
+# RESTABLECER CONTRASEÑA
+# ==========================================
+
+@router.post("/restablecer-password")
 def restablecer_password(
     datos: RestablecerPasswordSolicitud,
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    ip_cliente = request.client.host if request.client else "desconocida"
-    clave_ip = f"reset_confirm_ip:{ip_cliente}"
-    password_reset_rate_limiter.check_rate_limit(clave_ip, "dirección IP")
+    ip_cliente = (
+        request.client.host
+        if request.client
+        else "desconocida"
+    )
 
-    registro = _obtener_token_valido(db, datos.token)
+    clave_ip = f"reset_confirm_ip:{ip_cliente}"
+
+    password_reset_rate_limiter.check_rate_limit(
+        clave_ip,
+        "dirección IP",
+    )
+
+    registro = _obtener_token_valido(
+        db,
+        datos.token,
+    )
 
     usuario = db.query(Usuario).filter(
         Usuario.id == registro.usuario_id
@@ -543,55 +648,65 @@ def restablecer_password(
     if not usuario:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado"
+            detail="Usuario no encontrado",
         )
 
-    usuario.password = hash_password(datos.nueva_password)
-    # Invalidar este token y cualquier otro pendiente del usuario (un solo uso)
+    usuario.password = hash_password(
+        datos.nueva_password
+    )
+
+    # Invalidar todos los tokens pendientes.
     db.query(PasswordResetToken).filter(
         PasswordResetToken.usuario_id == usuario.id,
-        PasswordResetToken.usado == False  # noqa: E712
-    ).update({"usado": True})
+        PasswordResetToken.usado.is_(False),
+    ).update(
+        {"usado": True},
+        synchronize_session=False,
+    )
 
     db.commit()
-    password_reset_rate_limiter.reset_attempts(clave_ip)
+
+    password_reset_rate_limiter.reset_attempts(
+        clave_ip
+    )
 
     return {
         "mensaje": (
-            "Contraseña restablecida correctamente. Ya puedes iniciar sesión "
-            "con tu nueva contraseña."
+            "Contraseña restablecida correctamente. "
+            "Ya puedes iniciar sesión con tu nueva contraseña."
         )
     }
 
 
 # ==========================================
-# LISTAR USUARIOS (SOLO ADMINISTRADOR)
+# LISTAR USUARIOS
+# SOLO ADMINISTRADOR
 # ==========================================
 
 @router.get(
     "/usuarios",
-    response_model=List[UsuarioRespuesta]
+    response_model=List[UsuarioRespuesta],
 )
 def listar_usuarios(
     db: Session = Depends(get_db),
-    admin: Usuario = Depends(get_current_admin)
+    admin: Usuario = Depends(get_current_admin),
 ):
-    return db.query(Usuario).order_by(Usuario.id.asc()).all()
+    return db.query(Usuario).order_by(
+        Usuario.id.asc()
+    ).all()
 
 
 # ==========================================
-# DIAGNÓSTICO SMTP (solo admin — no expone credenciales)
+# DIAGNÓSTICO SMTP
+# SOLO ADMINISTRADOR
 # ==========================================
 
-@router.get(
-    "/smtp-status"
-)
+@router.get("/smtp-status")
 def estado_smtp(
-    admin: Usuario = Depends(get_current_admin)
+    admin: Usuario = Depends(get_current_admin),
 ):
     """
-    Devuelve el estado de configuración SMTP sin revelar credenciales reales.
-    Solo accesible por el administrador. Útil para verificar si el envío de
-    correos está activo antes de la presentación.
+    Devuelve el estado SMTP sin mostrar credenciales.
+    Solo es accesible para el administrador.
     """
     return diagnosticar_smtp()
