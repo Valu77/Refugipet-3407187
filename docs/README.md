@@ -1,161 +1,193 @@
-# 📚 Documentación del Proyecto RefugiPet
 
-Bienvenido a la documentación oficial del proyecto **RefugiPet**, una plataforma web desarrollada para centralizar y facilitar el proceso de adopción de mascotas entre refugios y personas interesadas en adoptar.
+# Documentación del Proyecto RefugiPet
 
-Esta carpeta reúne toda la información técnica, funcional y de planificación del proyecto, permitiendo comprender su funcionamiento, organización y desarrollo.
+## 1. Descripción
 
----
+Esta carpeta contiene la documentación del proyecto
+RefugiPet, una plataforma web desarrollada para
+facilitar la adopción responsable de mascotas.
 
-# 📂 Estructura de la Documentación
-
-```
-Docs
-│
-├── analisis
-├── diagramas
-├── planeacion
-├── presentacion
-└── requerimientos
-```
+La documentación reúne el análisis, los requisitos,
+los diagramas, la planeación y la información
+necesaria para la sustentación final del proyecto.
 
 ---
 
-# 📁 Análisis
+## 2. Estructura de la Documentación
 
-Contiene la documentación que describe el funcionamiento general del sistema.
+La carpeta `docs` está organizada en cinco secciones:
 
-### Archivos
-
-- **README.md**
-- **SRS.md**
-- **DiccionarioDatos.md**
-- **Glosario.md**
-
-### Contenido
-
-- Especificación de Requisitos del Software (SRS).
-- Diccionario de datos.
-- Definición de términos utilizados en el proyecto.
+| Carpeta | Contenido |
+|---|---|
+| analisis | Análisis general y estructura del sistema |
+| diagramas | Arquitectura y diagramas del proyecto |
+| planeacion | Actas, cronograma, Kanban y sprints |
+| presentacion | Documentación de la sustentación |
+| requerimientos | Requisitos, historias y backlog |
 
 ---
 
-# 📁 Requerimientos
+## 3. Análisis
 
-Contiene toda la información relacionada con los requisitos del sistema.
+La carpeta `analisis` contiene:
 
-### Archivos
-
-- **README.md**
-- **RF.md**
-- **RNF.md**
-- **HU.md**
-- **CA.md**
-- **ProductBacklog.md**
-
-### Contenido
-
-- Requerimientos funcionales.
-- Requerimientos no funcionales.
-- Historias de usuario.
-- Criterios de aceptación.
-- Product Backlog.
+- **README.md:** Descripción general del análisis.
+- **SRS.md:** Especificación de Requisitos del Software.
+- **diccionario.md:** Diccionario de datos.
+- **glosario.md:** Definición de términos técnicos.
 
 ---
 
-# 📁 Diagramas
+## 4. Diagramas
 
-Describe los diferentes modelos utilizados durante el diseño del sistema.
+La carpeta `diagramas` contiene:
 
-### Archivos
-
-- **README.md**
-- **arquitectura.md**
-- **casodeuso.md**
-- **der.md**
-- **diagramaproceso.md**
-
-### Diagramas
-
-- Arquitectura del sistema.
-- Diagrama de Casos de Uso.
-- Diagrama Entidad Relación (DER).
-- Diagrama de Proceso.
+- **arquitectura.md:** Arquitectura del sistema.
+- **CU.md:** Diagrama de casos de uso.
+- **der.md:** Diagrama entidad-relación.
+- **diagrama-proceso.md:** Flujo del proceso de adopción.
 
 ---
 
-# 📁 Planeación
+## 5. Planeación
 
-Incluye la documentación utilizada para organizar el desarrollo del proyecto.
+La carpeta `planeacion` contiene:
 
-### Archivos
+- **actas.md:** Actas de reunión del equipo.
+- **cronograma.md:** Cronograma de actividades.
+- **kanban.md:** Tablero de seguimiento.
+- **sprint-1.md:** Configuración inicial.
+- **sprint-2.md:** Panel administrativo.
+- **sprint-3.md:** Adopciones y búsqueda.
+- **sprint-4.md:** Gestión de refugios.
+- **sprint-5.md:** Seguridad y pruebas.
+- **sprint-6.md:** Despliegue y documentación.
 
-- **README.md**
-- **acta001.md**
-- **cronograma.md**
-- **sprint1.md**
-- **kanban.md**
-
-### Contenido
-
-- Acta de reunión.
-- Cronograma del proyecto.
-- Planeación del Sprint.
-- Tablero Kanban.
+Los sprints permiten organizar las actividades
+desarrolladas y las tareas de verificación.
 
 ---
 
-# 📁 Presentación
+## 6. Requerimientos
 
-Contiene el material utilizado durante la sustentación del proyecto.
+La carpeta `requerimientos` contiene:
 
-### Archivos
-
-- **README.md**
-- **Presentacion.pdf**
-
----
-
-# 🛠 Tecnologías Utilizadas
-
-## Frontend
-
-- React
-- JavaScript
-- HTML5
-- CSS3
-
-## Backend
-
-- FastAPI
-- Python
-
-## Base de Datos
-
-- PostgreSQL
-
-## Herramientas
-
-- Git
-- GitHub
-- Visual Studio Code
-- Postman
+- **README.md:** Introducción a los requerimientos.
+- **RF.md:** Requerimientos funcionales.
+- **RNF.md:** Requerimientos no funcionales.
+- **HU.md:** Historias de usuario.
+- **CA.md:** Criterios de aceptación.
+- **product-Backlog.md:** Product Backlog del proyecto.
 
 ---
 
-# 🎯 Objetivo de la Documentación
+## 7. Presentación
 
-Esta documentación tiene como propósito facilitar la comprensión del proyecto, describiendo los requisitos, el análisis, el diseño, la planificación y los recursos utilizados durante el desarrollo de RefugiPet.
+La carpeta `presentacion` contiene:
 
----
+- **README.md:** Información y organización
+  de la presentación del proyecto.
 
-# 👥 Equipo de Desarrollo
-
-- Alejandro Velasco
-- Dana González
-- Michelle Campos
-- Melanye Martinez
-- Valentina Cañon
+La presentación final deberá explicar
+la problemática, los objetivos, la arquitectura,
+las funcionalidades, las pruebas y los resultados.
 
 ---
 
-**Proyecto desarrollado como evidencia académica del programa Tecnólogo en Análisis y Desarrollo de Software (SENA).**
+## 8. Tecnologías Utilizadas
+
+| Tecnología | Función |
+|---|---|
+| React | Desarrollo del frontend |
+| Vite | Herramienta del frontend |
+| JavaScript | Lógica de la interfaz |
+| Python | Lenguaje del backend |
+| FastAPI | API REST |
+| SQLAlchemy | Acceso a la base de datos |
+| PostgreSQL | Base de datos relacional |
+| Neon | Alojamiento de PostgreSQL |
+| Render | Alojamiento del backend |
+| Vercel | Alojamiento del frontend |
+| Cloudinary | Almacenamiento de imágenes |
+| Docker | Desarrollo local |
+| Git y GitHub | Control de versiones |
+
+---
+
+## 9. Arquitectura del Sistema
+
+RefugiPet utiliza una arquitectura cliente-servidor
+que separa la interfaz, la lógica del negocio
+y el almacenamiento de datos.
+
+El frontend está desarrollado con React y
+publicado en Vercel.
+
+El backend utiliza FastAPI y se encuentra
+publicado en Render.
+
+La base de datos utiliza PostgreSQL
+y está alojada en Neon.
+
+Las imágenes nuevas de las mascotas
+se almacenan mediante Cloudinary.
+
+---
+
+## 10. Funcionalidades Principales
+
+RefugiPet contempla las siguientes funcionalidades:
+
+- Registro e inicio de sesión.
+- Consulta y búsqueda de mascotas.
+- Publicación y administración de mascotas.
+- Solicitudes de adopción.
+- Registro y aprobación de refugios.
+- Panel de administración.
+- Gestión de mensajes de contacto.
+- Recuperación de contraseñas.
+- Gestión de favoritos y notificaciones.
+
+Las funcionalidades deben comprobarse
+mediante sus respectivas pruebas.
+
+---
+
+## 11. Equipo de Desarrollo
+
+- Alejandro Velasco.
+- Dana González.
+- Michelle Campos.
+- Melanye Martinez.
+- Valentina Cañon.
+
+---
+
+## 12. Objetivo de la Documentación
+
+Mantener organizada y actualizada la información
+del proyecto RefugiPet para facilitar
+su comprensión, desarrollo, mantenimiento,
+verificación y sustentación final.
+
+---
+
+## 13. Conclusión
+
+La documentación de RefugiPet permite presentar
+de manera organizada el proceso de análisis,
+diseño, desarrollo, pruebas y despliegue
+de la plataforma.
+
+Los documentos sirven como apoyo
+para comprobar los requisitos del sistema
+y preparar la entrega final ante el SENA.
+
+---
+
+**Proyecto académico del programa Tecnólogo
+en Análisis y Desarrollo de Software (ADSO).**
+
+**Ficha:** 3407187
+
+**Institución:** SENA

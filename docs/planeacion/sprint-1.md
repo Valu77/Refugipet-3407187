@@ -1,36 +1,54 @@
-# Sprint 1
+
+# Sprint 1 - Configuración Inicial de RefugiPet
 
 ## Objetivo
 
-Construir la estructura inicial del proyecto RefugiPet y desarrollar las funcionalidades principales relacionadas con la autenticación de usuarios y el registro de mascotas.
+Construir la estructura inicial de RefugiPet,
+configurar las tecnologías principales e implementar
+las funcionalidades básicas de registro de usuarios,
+inicio de sesión y gestión de mascotas.
 
 ## Duración
 
-2 semanas
+2 semanas.
 
 ## Historias de Usuario
 
-- HU-001 Registro de Usuario
-- HU-002 Inicio de Sesión
-- HU-006 Registrar Mascota
+- HU-001: Registro de usuario.
+- HU-002: Inicio de sesión.
+- HU-006: Registro de mascotas.
 
 ## Tareas
 
-- Crear repositorio en GitHub.
-- Configurar React.
-- Configurar FastAPI.
-- Crear base de datos PostgreSQL.
-- Diseñar el DER.
-- Implementar autenticación.
-- Implementar CRUD de mascotas.
+- Crear el repositorio en GitHub.
+- Configurar React y Vite.
+- Configurar Python y FastAPI.
+- Crear la base de datos PostgreSQL.
+- Diseñar el diagrama entidad-relación.
+- Crear los modelos de la base de datos.
+- Implementar el registro de usuarios.
+- Implementar el inicio de sesión.
+- Configurar la autenticación con JWT.
+- Implementar las operaciones CRUD de mascotas.
+- Realizar pruebas iniciales del sistema.
 
 ## Criterios de Finalización
 
-- Las historias seleccionadas deben estar implementadas.
-- La aplicación debe ejecutar correctamente.
+- El frontend y backend deben ejecutarse correctamente.
+- Los usuarios deben poder registrarse e iniciar sesión.
+- Las contraseñas deben almacenarse mediante hash.
+- Deben existir endpoints para gestionar mascotas.
 - El código debe encontrarse en GitHub.
-- La documentación debe estar actualizada.
+- La documentación inicial debe estar organizada.
 
 ## Resultado Esperado
 
-Contar con una primera versión funcional del sistema que permita registrar usuarios, iniciar sesión y gestionar mascotas.
+Obtener una primera versión funcional de RefugiPet
+que permita registrar usuarios, iniciar sesión
+y gestionar la información básica de las mascotas.
+
+## Estado
+
+Finalizado según las funcionalidades disponibles
+actualmente. Pendiente de asociar evidencias
+y fechas reales de ejecución del Sprint.
