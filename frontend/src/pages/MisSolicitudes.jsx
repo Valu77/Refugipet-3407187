@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import "../adopcion.css";
 
-const API_URL = "http://127.0.0.1:8000/api";
+const API_URL = "https://refugipet-backend.onrender.com/api";
 
 function estadoClase(estado) {
   const e = (estado || "").toLowerCase();
