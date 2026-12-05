@@ -36,7 +36,7 @@ function SolicitarAdopcion() {
       // ignorar
     }
 
-    fetch(`http://127.0.0.1:8000/api/mascotas/${id}`)
+    fetch(`https://refugipet-backend.onrender.com/api/mascotas/${id}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) setMascotaInfo(data);
@@ -72,7 +72,7 @@ function SolicitarAdopcion() {
     }
 
     try {
-      const respuesta = await fetch("http://127.0.0.1:8000/api/adopciones/", {
+      const respuesta = await fetch("https://refugipet-backend.onrender.com/api/adopciones/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
